@@ -8,6 +8,8 @@ export type Contract = {
   wiki_dir: "__llm-wiki" | "__llm_wiki";
   source_roots: string[];
   excluded_roots: string[];
+  /** true이면 Git ignore 정책을 원문 열거·조회·검사에 적용한다. Git 실패는 오류다. */
+  respect_gitignore?: boolean;
   source_suffixes: string[];
   authority_rules: AuthorityRule[];
   fallback: AuthorityClass;

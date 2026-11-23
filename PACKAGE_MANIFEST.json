@@ -7,7 +7,7 @@
     "node_modules",
     ".cache"
   ],
-  "file_count": 58,
+  "file_count": 59,
   "files": [
     {
       "path": ".gitattributes",
@@ -29,15 +29,15 @@
     },
     {
       "path": "README.md",
-      "bytes": 21219,
+      "bytes": 22175,
       "mode": "0644",
-      "sha256": "0872afd1d4f2408d825c38c8f74b2153c2d89e6bbda58a27ded6b5d9c84748ac"
+      "sha256": "144b7ad9b1fa5fdc9e6ab0cc12ea89357be3fd4b29aeb52a97696b1afb0570d4"
     },
     {
       "path": "SKILL.md",
-      "bytes": 9340,
+      "bytes": 10431,
       "mode": "0644",
-      "sha256": "b7e098aafca2dfb75ac485ed4f1d99f477548abdce837efef509fac2d3446916"
+      "sha256": "a7b6b3f2465b31051cca6f02a9dfd52d90f4bfac62bd7cfe110c2ef5b9f5fcaa"
     },
     {
       "path": "assets/glossary.example.json",
@@ -53,9 +53,9 @@
     },
     {
       "path": "package.json",
-      "bytes": 394,
+      "bytes": 395,
       "mode": "0644",
-      "sha256": "a615a8660b749ebd69cfeb16f6108edb970045cc8f366fc22b75b78f14ce8878"
+      "sha256": "6ae99e366cfb9951ba5e93bcf31caf31d86976ad1adeaedd590114d747efe8fc"
     },
     {
       "path": "references/authority.md",
@@ -71,21 +71,21 @@
     },
     {
       "path": "references/hosts.md",
-      "bytes": 7304,
+      "bytes": 7306,
       "mode": "0644",
-      "sha256": "e29225c96848cedf12e709dab9a125fe057c9d00da566f64337b4356610ddfc9"
+      "sha256": "ff60090c193195408351db2de7fb3741adee5e6550fa69faf0366bf9740f8283"
     },
     {
       "path": "references/installation.md",
-      "bytes": 3723,
+      "bytes": 3814,
       "mode": "0644",
-      "sha256": "c94d4c8425317e33415f351a2cb515d7ce9f9323500a0850c2db1dec0d67c2bc"
+      "sha256": "f0ea5ac9156c10d57b9d7b0e97784f42957af785a7b1ec62478f3ff115e8c3fc"
     },
     {
       "path": "references/maintenance.md",
-      "bytes": 3499,
+      "bytes": 3830,
       "mode": "0644",
-      "sha256": "43820fd941ca4b753bdc75a20471ee916e45a1179b854212bfd5e289569c4a7a"
+      "sha256": "6fd6634cc4e22de3228b99ca1183ce44809423032cee30607f4ffc91509c5f1c"
     },
     {
       "path": "references/okf.md",
@@ -101,9 +101,9 @@
     },
     {
       "path": "references/upgrade.md",
-      "bytes": 6483,
+      "bytes": 6666,
       "mode": "0644",
-      "sha256": "d96800d9854446a8a0b9111acdffcc70b070120be9738af90f31241cefbc544e"
+      "sha256": "6c183912411b775959a7f94da005beff0db28a159300d724550fce3c607e898b"
     },
     {
       "path": "scripts/package-manifest.ts",
@@ -131,9 +131,9 @@
     },
     {
       "path": "src/contract.ts",
-      "bytes": 13614,
+      "bytes": 17675,
       "mode": "0644",
-      "sha256": "191189d29143a2d9154f8007b499e201e24dcc60a5c656027aad87ed113885d8"
+      "sha256": "5e7e2337753b5526ffca68000406cf2618a106314b1db83ea37ec507276c988c"
     },
     {
       "path": "src/frontmatter.ts",
@@ -203,9 +203,9 @@
     },
     {
       "path": "src/types.ts",
-      "bytes": 4842,
+      "bytes": 4986,
       "mode": "0644",
-      "sha256": "b6ed323261d2a207ba62cf71050a8593540b055799aadb3ea797e2c134e9c2d7"
+      "sha256": "176a819c73f7bc8fe5f4a9536dc8fba0409df67b1a17129d1b69fdbd46e07273"
     },
     {
       "path": "tests/commands.test.ts",
@@ -278,6 +278,12 @@
       "bytes": 13597,
       "mode": "0644",
       "sha256": "cf3bcabed7490b31e585f7129b4330810c2a5ebae93d38482bbed86f4902bc5d"
+    },
+    {
+      "path": "tests/gitignore.test.ts",
+      "bytes": 6658,
+      "mode": "0644",
+      "sha256": "cd9bee897e74a201d061a01dc69911d755438a06996b3daf507732ae1132f437"
     },
     {
       "path": "tests/glossary.test.ts",

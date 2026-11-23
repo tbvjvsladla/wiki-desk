@@ -1,7 +1,7 @@
 # 설치·초기화·제거 (TS판)
 
 ## 전제
-- Node.js 24 이상. `.ts`를 빌드 없이 직접 실행한다. 런타임 npm 의존성은 없다. 없으면 차단 사유를 보고하고 자동 설치하지 않는다.
+- Node.js 24 이상. `.ts`를 빌드 없이 직접 실행한다. 런타임 npm 의존성은 없다. `respect_gitignore: true` 계약은 Git 실행 파일과 Git 작업트리도 필요하다. 없으면 차단 사유를 보고하고 자동 설치하지 않는다.
 - 스킬은 **폴더 전체**가 한 단위다. `SKILL.md`만 복사하는 것은 설치가 아니다.
 - 스킬 폴더(`<skill-dir>`)는 호스트마다 위치가 다르다(Claude Code `.claude/skills/wiki-desk/`, Codex `.agents/skills/wiki-desk/`). 설치 블록·권한·인식 확인은 [hosts.md](hosts.md). 다른 호스트 경로·전역/profile 설정은 건드리지 않는다.
 

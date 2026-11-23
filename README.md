@@ -2,7 +2,7 @@
 
 > **에이전트가 기억에 기대어 답하지 않고, 프로젝트 원문의 위치와 근거 줄범위로 돌아가 읽게 하는 지식 사서 스킬입니다.**
 >
-> 배포 버전 **3.3.1 (TypeScript)** · 브랜치 `wiki-desk_TS` · Node.js 24 · Claude Code·Codex 프로젝트 스킬용 전체 폴더 패키지
+> 패키지 버전 **3.3.17 (TypeScript)** · 브랜치 `wiki-desk_TS` · Node.js 24 · Claude Code·Codex 프로젝트 스킬용 전체 폴더 패키지
 
 ## 배포 수신자 고지 — 헌장 개정·폴더 신설을 제안하는 문서가 들어 있습니다
 
@@ -32,9 +32,15 @@
 | 브랜치 | 구현 | 대상 | 상태 |
 |---|---|---|---|
 | `wiki-desk_PY` | Python 3.10+ · PyYAML | Hermes · Codex · Claude Code 공통 seed, 설치기·이관·형식 교정 포함 | 1.1.0 |
-| `wiki-desk_TS` (이 브랜치) | TypeScript (Node.js 24, 런타임 의존성 0) | Claude Code·Codex 프로젝트 스킬, 포인터 카드 + 결정론 검색 | 3.3.1 |
+| `wiki-desk_TS` (이 브랜치) | TypeScript (Node.js 24, 런타임 의존성 0) | Claude Code·Codex 프로젝트 스킬, 포인터 카드 + 결정론 검색 | 3.3.17 |
 
 이 판은 1.1.0을 TypeScript로 **재설계**한 것입니다. 단순 번역이 아니라 카드 형식·검색 알고리즘·소유권 기록 위치가 바뀌었습니다. 계약 파일·위키 배치·명령이 달라 **한쪽 설치본을 다른 쪽 명령으로 관리할 수 없습니다.**
+
+### 3.3.2 (Git 제외 정책을 사용하는 설치본과의 호환)
+
+- 선택 계약 키 `respect_gitignore: true`를 지원합니다. 중첩 `.gitignore`, negation, 로컬 excludes를 Git으로 해석해 원문 열거·입고·조회·검사에 일관 적용하며, 무시된 디렉터리는 열지 않습니다. Git 실행/작업트리 오류는 실패로 보고합니다.
+- 옵션 부재·false는 기존 동작을 유지합니다. 기존 true를 사용하는 설치본도 기능을 잃지 않고 공통 배포본으로 옮길 수 있습니다. 원문·카드 형식 변경이나 재생성은 없습니다.
+- 이전 계약의 검색 키 이관은 [업그레이드 안내](references/upgrade.md)를 따릅니다.
 
 ### 3.3.1 (3.3.0 설치본은 스킬 폴더만 교체)
 
@@ -103,7 +109,7 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 
 ## 설치 여정 1 — 스킬 폴더 넣기
 
-준비물은 Node.js 24 이상뿐입니다. 없으면 차단 사유를 보고하고 자동 설치하지 않습니다.
+준비물은 Node.js 24 이상이며, `respect_gitignore: true` 계약은 Git 실행 파일과 Git 작업트리도 필요합니다. 없으면 차단 사유를 보고하고 자동 설치하지 않습니다.
 
 **폴더 전체가 한 단위입니다.** `SKILL.md`만 복사하면 CLI가 빠집니다. 아래 블록은 **스킬 폴더 한 곳만** 검사해서, 같은 이름의 폴더가 이미 있으면 아무것도 쓰지 않고 멈춥니다(docs·헌장·위키는 읽지도 쓰지도 않습니다). 이미 설치돼 있다면 [업그레이드 여정](#업그레이드-여정--새-버전으로-바꾸기)을 따르세요.
 
@@ -115,7 +121,7 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 (
   set -euo pipefail
   SOURCE="/absolute/path/to/wiki-desk"     # 이 저장소를 받은 폴더(git clone)
-  VERSION="v3.3.1"
+  VERSION="v3.3.17"
   PROJECT="/absolute/path/to/project"      # 설치할 프로젝트 루트
   DEST="$PROJECT/.claude/skills/wiki-desk" # Codex: "$PROJECT/.agents/skills/wiki-desk"
   if [ -e "$DEST" ] || [ -L "$DEST" ]; then
@@ -159,6 +165,7 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 | `layout` | `cards_dir`·`cache_dir`·`archive_dir`. 서로 겹치거나 예약 이름을 쓰면 거부합니다. |
 | `search` | BM25 `k1`·`b`, 필드 가중치, 권위 가중, span 최대 줄 수, 결과 수 |
 | `copy_policy` | `path_reference`만 지원 |
+| `respect_gitignore` | 선택 boolean. true는 Git ignore 정책을 적용하고 Git 실패 시 중단. 부재·false는 기존 범위 유지 |
 
 알 수 없는 확장 키는 보존합니다.
 

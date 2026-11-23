@@ -2,9 +2,9 @@
 name: wiki-desk
 description: "Use when querying or indexing this project's own documents. 위키 조회, 근거 문서 찾아줘, 이전에 뭐 했는지, 결정·승인·결과 원문 위치 확인, 문서 입고(작업 기록 발행 시)에 사용한다. Searches a branch-local OKF 0.2 pointer library (__llm-wiki) and returns evidence spans as path:start-end."
 license: MIT
-compatibility: "Node.js 24+ (runs .ts directly, zero runtime dependencies). Tests: node --test."
 metadata:
-  version: "3.3.1"
+  version: "3.3.17"
+  runtime: "Node.js 24+ (runs .ts directly, zero runtime dependencies). Tests: node --test."
   lineage: "TypeScript redesign of wiki-desk 1.1.0 (Python)"
   knowledge-format: "OKF 0.2"
 ---
@@ -17,6 +17,7 @@ metadata:
 - 이 프로젝트 문서만 다룬다. 루트 밖 문서·다른 에이전트의 위키는 입고하지 않는다.
 - 카드는 원문 frontmatter 값을 **그대로 옮긴 메타**와 원문 경로만 가진다. 요약을 생성하지 않는다.
 - 위키(`__llm-wiki/`)는 프로젝트(브랜치)마다 따로 있는 데이터다. 스킬 폴더는 코드·지침뿐이며 위키를 담지 않는다.
+- 계약의 `respect_gitignore: true`는 실제 Git ignore 규칙을 조회·입고 범위에 적용한다. 이 옵션은 Git 작업트리·Git 실행 파일이 필요하며 오류 시 제외 정책을 우회하지 않는다. 부재·false는 기존 범위를 유지한다.
 
 ## 명령 (프로젝트 루트에서)
 `<skill-dir>`는 이 SKILL.md가 있는 폴더의 프로젝트 루트 상대 경로다. 자기 호스트 경로로 바꿔 실행한다.
@@ -48,6 +49,10 @@ node <skill-dir>/src/cli.ts sync --apply   # 계획 적용(카드 생성·갱신
 4. 값·설정·결정을 답할 때는 `related`의 `later_same_identifier` 문서를 확인한다. 값이 바뀌었으면 **"당시 X(문서·날짜) → 이후 Y(문서·날짜)"**로 함께 쓴다. 질문이 특정 시점·문서의 값을 물으면 그 값을 먼저 답한다. `refers_to`·`referred_by`·`same_cycle`은 두 번째 근거 문서 후보다.
 5. 여러 문서가 같은 주제를 다루면 날짜·문서 종류(계약의 `authority_rules` 순서)로 최신·권위 문서를 가린다.
 6. 답에는 근거를 출력의 `ref`·`match_lines`(`path:시작-끝`) **그대로** 적는다. **한 줄을 가리켜도 끝 줄을 쓴다**(`docs/a.md:12-12` — `docs/a.md:12`는 형식 오류). 경로를 줄이거나(`…`·파일명만) 줄 범위를 새로 만들지 않는다. query·read·tree가 돌려준 범위 안에서만 인용한다. 결과 경로가 출력의 `stale` 목록에 있으면 카드 메타가 원문보다 오래된 것이다(span은 항상 현재 원문 기준).
+
+7. 결론이 원문의 승인·결정·상태를 좌우하는 조건이나 제한에 달려 있으면, 그 의미를 보존하는 가장 짧은 원문 구절을 결론 문장에 그대로 인용하고 바로 옆에 정확한 ref를 붙인다. 조건·예외가 읽은 구간 밖에 있으면 필요한 원문을 `read`로 확인한다. 원문이 뒷받침하는 요청 항목은 모두 답하고, 확인할 수 없는 부분만 범위를 한정한다. 일반 사실은 자연스럽게 답한다.
+
+   예시 원문(가상) ― “재사용 공정 적용은 청색 용기에만 승인했다. 적색 용기는 시범 검토 중이다.” 답변 ― 청색 용기는 “청색 용기에만 승인했다”는 범위에서 적용할 수 있고, 적색 용기는 “시범 검토 중”이다. `docs/container-policy.md:8-9`
 
 ## 입고 규율
 - **입고 시점**: 설치 프로젝트의 작업 절차가 정한 시점(예: 작업 기록 문서를 발행할 때)에, 그 작업에서 생성·변경된 문서 전체를 `sync --apply`로 입고한다. 사용자의 명시 지시로도 `--apply`할 수 있다.

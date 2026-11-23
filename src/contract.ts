@@ -2,6 +2,7 @@
 // 기본값을 채우지 않는다 — 누락·위반은 호출자가 고칠 외부 입력 오류로 throw.
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { isSafeRelative, isBelow, canonicalRoot, resolveInside, readRegular } from "./fs-safety.ts";
 import { buildAliasMap, FILENAME_GROUPS } from "./mapping.ts";
 import type { AuthorityClass, Contract } from "./types.ts";
@@ -27,6 +28,7 @@ const BLOCKED_PARTS = new Set([".git", ".wiki-desk", ".agents", ".claude", ".her
 const SECRET_NAMES = new Set(["credentials", "credentials.json", "secrets.json", "secrets.yaml", "secrets.yml"]);
 const SECRET_SUFFIXES = new Set([".pem", ".key", ".p12", ".pfx", ".keystore"]);
 const ENV_FILE = ".env";
+const GIT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 const REQUIRED = ["schema_version", "project_name", "wiki_dir", "source_roots", "excluded_roots",
   "source_suffixes", "authority_rules", "fallback", "copy_policy", "frontmatter_aliases",
@@ -99,6 +101,9 @@ export function validateContract(raw: unknown): Contract {
   const wiki = raw["wiki_dir"];
   if (!WIKI_DIRS.includes(wiki as never)) fail("wiki_dir", `${WIKI_DIRS.join(" | ")} 중 하나`);
   if (raw["copy_policy"] !== COPY_POLICY) fail("copy_policy", `${COPY_POLICY}만 지원`);
+  if ("respect_gitignore" in raw && typeof raw["respect_gitignore"] !== "boolean") {
+    fail("respect_gitignore", "boolean 필요");
+  }
 
   for (const root of uniqueList(raw["source_roots"], "source_roots", 1)) {
     if (root !== ".") relativePath(root, "source_roots");
@@ -134,7 +139,7 @@ export function validateContract(raw: unknown): Contract {
 
   const pattern = nonEmptyString(raw["filename_pattern"], "filename_pattern");
   try {
-    new RegExp(pattern);
+    RegExp(pattern);
   } catch (err) {
     // 외부 입력 오류에 필드명을 붙여 다시 던진다(삼키지 않음).
     throw new Error(`계약 filename_pattern: 정규식 오류 — ${(err as Error).message}`, { cause: err });
@@ -197,7 +202,7 @@ export function findContract(root: string): { wikiDir: string; contract: Contrac
   return { wikiDir, contract };
 }
 
-/** 자체 glob: `**`는 '/' 포함 임의 문자열, `**​/`는 0개 이상 디렉터리, `*`는 '/' 제외. 그 외는 리터럴. */
+/** 자체 glob: `**`는 '/' 포함 임의 문자열, 별 두 개 뒤 슬래시는 0개 이상 디렉터리, `*`는 '/' 제외. */
 function globToRegExp(glob: string): RegExp {
   let out = "";
   for (let i = 0; i < glob.length; i++) {
@@ -235,6 +240,7 @@ function suffixOk(rel: string, contract: Contract): boolean {
 
 /** source_roots 하위 원문 상대경로(마지막에 한 번 정렬). 제외 경로는 내려가지도·열지도 않는다. 보이는 심링크는 거부. */
 export function listSources(root: string, contract: Contract): string[] {
+  if (contract.respect_gitignore === true) return listGitSources(root, contract);
   const collected = new Set<string>();
   const walk = (dirRel: string): void => {
     const dir = dirRel === "." ? canonicalRoot(root) : resolveInside(root, dirRel);
@@ -257,5 +263,69 @@ export function listSources(root: string, contract: Contract): string[] {
     if (st.isDirectory()) walk(sourceRoot);
     else if (suffixOk(sourceRoot, contract)) collected.add(sourceRoot);
   }
-  return [...collected].sort();
+  return [...collected].toSorted();
+}
+
+/** 추적 여부와 무관하게 실제 Git ignore 규칙을 적용하며, 실패 시 우회하지 않는다. */
+function ignoredPaths(root: string, paths: string[]): Set<string> {
+  if (paths.length === 0) return new Set<string>();
+  if (paths.some((p) => !isSafeRelative(p))) throw new Error("Git ignore 확인 경로가 안전하지 않다");
+  // 동기 stdin socket을 피한다. 경로 제어 문자·역슬래시는 위에서 거부한다.
+  const result = spawnSync("git", ["-C", root, "-c", "core.quotePath=false", "check-ignore", "--no-index", "--", ...paths], {
+    stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", maxBuffer: GIT_MAX_OUTPUT_BYTES,
+  });
+  if (result.error !== undefined) throw new Error(`Git ignore 확인 실패: ${result.error.message}`, { cause: result.error });
+  if (result.status !== 0 && result.status !== 1) {
+    throw new Error(`Git ignore 확인 실패(exit ${result.status}): ${result.stderr.trim()}`);
+  }
+  const ignored = result.stdout.split("\n").filter(Boolean).map((p): string => {
+    const rel: unknown = p.startsWith('"') ? JSON.parse(p) : p;
+    if (typeof rel !== "string" || !paths.includes(rel)) throw new Error("Git ignore 응답 경로 불일치");
+    return rel;
+  });
+  if ((result.status === 0) !== (ignored.length > 0)) throw new Error("Git ignore 응답이 비었거나 종료 코드와 불일치");
+  return new Set(ignored);
+}
+
+/** 무시된 디렉터리를 열기 전에 Git에 확인하며 깊이별로 묶어 원문을 열거한다. */
+function listGitSources(root: string, contract: Contract): string[] {
+  const repo = spawnSync("git", ["-C", root, "rev-parse", "--is-inside-work-tree"], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  if (repo.error !== undefined || repo.status !== 0 || repo.stdout.trim() !== "true") {
+    throw new Error(`Git ignore 정책은 Git 작업트리에서만 실행할 수 있다: ${repo.error?.message ?? repo.stderr.trim()}`);
+  }
+  const collected = new Set<string>();
+  const visited = new Set<string>();
+  const ignoredRoots = ignoredPaths(root, contract.source_roots.filter((r) => r !== "."));
+  let pending: string[] = [];
+  for (const rel of contract.source_roots) {
+    if (rel !== "." && (excluded(rel, contract) || ignoredRoots.has(rel))) continue;
+    const resolved = rel === "." ? canonicalRoot(root) : resolveInside(root, rel);
+    const stat = fs.lstatSync(resolved);
+    if (stat.isDirectory()) pending.push(rel);
+    else if (stat.isFile() && suffixOk(rel, contract)) collected.add(rel);
+    else if (!stat.isFile()) throw new Error(`특수 파일 원문 거부: ${rel}`);
+  }
+  while (pending.length > 0) {
+    const entries: { rel: string; entry: fs.Dirent }[] = [];
+    for (const dirRel of pending) {
+      if (visited.has(dirRel)) continue;
+      visited.add(dirRel);
+      const dir = dirRel === "." ? canonicalRoot(root) : resolveInside(root, dirRel);
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const rel = dirRel === "." ? entry.name : `${dirRel}/${entry.name}`;
+        if (!excluded(rel, contract)) entries.push({ rel, entry });
+      }
+    }
+    // 끝에 '/'를 붙이면 그 폴더 안의 '*'가 부모 자체를 가리는 Git 의미 차이가 생긴다.
+    const ignored = ignoredPaths(root, entries.map(({ rel }) => rel));
+    pending = [];
+    for (const { rel, entry } of entries) {
+      if (ignored.has(rel)) continue;
+      if (entry.isSymbolicLink()) throw new Error(`원문 심볼릭링크 거부: ${rel}`);
+      if (entry.isDirectory()) pending.push(rel);
+      else if (!entry.isFile()) throw new Error(`특수 파일 원문 거부: ${rel}`);
+      else if (suffixOk(rel, contract)) collected.add(rel);
+    }
+  }
+  return [...collected].toSorted();
 }

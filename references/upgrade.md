@@ -16,6 +16,7 @@
 | 3.0.x → 3.2.0 | 1 → 1 | 0.2 → 0.2 | **이관(계약)** | 계약 `search`에 필수 키 3개 추가, `glossary.json` 추가. 아래 절 |
 | 3.2.0 → 3.3.0 | 1 → 1 | 0.2 → 0.2 | **없음** | 스킬 폴더만 교체. 계약·카드·색인 그대로 |
 | 3.3.0 → 3.3.1 | 1 → 1 | 0.2 → 0.2 | **없음** | 문서만 수정(업그레이드 백업 위치). 스킬 폴더만 교체 |
+| 3.3.1 → 3.3.2 | 1 → 1 | 0.2 → 0.2 | **없음** | 선택형 `respect_gitignore` 지원. 기존 true를 보존하고, 그 계약은 Git 실행 파일·작업트리를 확인 |
 
 여러 버전을 건너뛰면 사이 구간의 조치를 **오래된 것부터 순서대로** 적용한다(예: 3.0.x → 3.3.0 = 3.0.x→3.2.0 이관 + 3.2.0→3.3.0 없음).
 
@@ -25,7 +26,7 @@
    (
      set -euo pipefail
      SOURCE="/absolute/path/to/wiki-desk"   # 이 저장소의 git clone
-     VERSION="v3.3.1"
+     VERSION="v3.3.17"
      STAGE="$(mktemp -d)"
      git -C "$SOURCE" archive "$VERSION" | tar -x -C "$STAGE"
      ( cd "$STAGE" && node scripts/package-manifest.ts --check && node --test )
