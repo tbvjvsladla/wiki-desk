@@ -384,6 +384,7 @@ type GitState = "repo" | "link" | "unreadable" | "none";
  * `.git`의 상태를 본다. 자체 저장소는 `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리다.
  * 설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정하고,
  * 따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
+ * `HEAD` 자리에 무언가 있으나 따라가면 없는 경우(끊긴 링크)도 따라갈 수 없음이다.
  * 빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
  */
 function gitState(root: string): GitState {
@@ -399,10 +400,13 @@ function gitState(root: string): GitState {
   if (st === undefined) return notRepo;
   if (st.isFile()) return "repo";
   if (!st.isDirectory()) return notRepo;
+  const head = path.join(dir, GIT_HEAD);
+  const unfollowable: GitState = notRepo === "link" ? "link" : "unreadable";
   try {
-    return fs.statSync(path.join(dir, GIT_HEAD), { throwIfNoEntry: false }) === undefined ? notRepo : "repo";
+    if (fs.statSync(head, { throwIfNoEntry: false }) !== undefined) return "repo";
+    return fs.lstatSync(head, { throwIfNoEntry: false }) === undefined ? notRepo : unfollowable;
   } catch (err) {
-    if (systemErrorCode(err) !== null) return notRepo === "link" ? "link" : "unreadable";
+    if (systemErrorCode(err) !== null) return unfollowable;
     throw err;
   }
 }

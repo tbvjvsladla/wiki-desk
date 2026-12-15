@@ -577,6 +577,18 @@ describe("적용 실패의 범위", () => {
     assert.ok(other.warnings.includes("자체 git 저장소가 아니다(git init을 하지 않았다)"), other.warnings.join("\n"));
   });
 
+  test("실제 .git 안의 HEAD가 끊긴 링크면(lstat엔 있고 따라가면 없음) 저장소가 아니다: blocked(git-init)·GIT_HEAD_UNREADABLE, root=2는 진행", () => {
+    fs.mkdirSync(path.join(root, ".git"));
+    fs.symlinkSync("nowhere", path.join(root, ".git", "HEAD"));
+    const p = plan(RECOMMENDED);
+    assert.equal(p.git_init, false);
+    assert.equal(p.blocked, "git-init");
+    assert.ok(p.warnings.includes(GIT_HEAD_UNREADABLE), p.warnings.join("\n"));
+    const other = plan(answersWith({ root: { choice: 2 } }));
+    assert.equal(other.blocked, null);
+    assert.ok(other.warnings.includes("자체 git 저장소가 아니다(git init을 하지 않았다)"), other.warnings.join("\n"));
+  });
+
   test("적용이 끝난 뒤 옮겨 둔 옛 스킬을 지우지 못하면 applied·남은 경로 경고·CLI exit 0", { skip: IS_ROOT && "root는 읽기 전용 권한을 무시한다" }, () => {
     put("skills/wiki-desk/package.json", JSON.stringify({ version: "0.0.1" }));
     put("skills/wiki-desk/locked/f", "x\n");
