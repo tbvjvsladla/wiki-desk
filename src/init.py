@@ -68,6 +68,8 @@ GIT_UNAVAILABLE = ("git을 실행할 수 없다(git init 불가) — git을 설�
                    "같은 응답으로 다시 계획한다")
 GIT_LINK = (".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — "
             "링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다")
+GIT_HEAD_UNREADABLE = (".git/HEAD를 따라갈 수 없다(순환 링크·권한 등, 기존 .git에 git init하지 않는다) — "
+                       ".git을 고치거나 지운 뒤 같은 응답으로 다시 계획한다")
 GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)"
 GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다"
 RETRY_AFTER_FIX = "그 경로에 쓸 수 있게 한 뒤(sandbox 하네스면 권한 상승 승인이나 사용자의 직접 실행) 같은 응답으로 다시 계획·적용한다"
@@ -587,24 +589,34 @@ def _stat(p: str) -> os.stat_result | None:
         return None
 
 
-def _own_git_repo(root: str) -> bool:
-    """자체 git 저장소인지: `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리.
+def _git_state(root: str) -> str:
+    """`.git`의 상태: "repo" | "link" | "unreadable" | "none".
 
-    설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정한다.
-    링크 `.git`을 따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
+    repo=자체 git 저장소, link=저장소가 아닌 곳을 가리키는 심볼릭 링크,
+    unreadable=실제 `.git` 디렉터리의 `HEAD`를 따라갈 수 없음, none=그 밖(없음·`HEAD` 없는 `.git` 등).
+    자체 저장소는 `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리다.
+    설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정하고,
+    따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
     빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
     """
+    git_dir = os.path.join(root, GIT_DIR)
+    not_repo = "link" if _git_link(root) else "none"
     try:
-        st = _stat(os.path.join(root, GIT_DIR))
-        if st is None:
-            return False
-        if stat.S_ISREG(st.st_mode):
-            return True
-        return stat.S_ISDIR(st.st_mode) and _stat(os.path.join(root, GIT_DIR, GIT_HEAD)) is not None
+        st = _stat(git_dir)
     except OSError:
-        if _git_link(root):
-            return False
+        if not_repo == "link":
+            return "link"
         raise
+    if st is None:
+        return not_repo
+    if stat.S_ISREG(st.st_mode):
+        return "repo"
+    if not stat.S_ISDIR(st.st_mode):
+        return not_repo
+    try:
+        return not_repo if _stat(os.path.join(git_dir, GIT_HEAD)) is None else "repo"
+    except OSError:
+        return "link" if not_repo == "link" else "unreadable"
 
 
 def _git_link(root: str) -> bool:
@@ -916,16 +928,17 @@ def _build(root_arg: str, answers_file: str) -> _Built:
     parents = _parent_skills(root, warnings)
     for p in parents:
         warnings.append(f"상위 폴더에 같은 이름의 스킬이 있다(이 프로젝트는 쓰지 않는다): {p}")
-    has_git = _own_git_repo(root)
+    git = _git_state(root)
+    has_git = git == "repo"
     root_choice = ans["root"]["choice"]
     wants_git_init = root_choice == 1 and not has_git and "root" not in excluded
-    # 저장소가 아닌 곳을 가리키는 링크 .git에 git init하면 링크 대상이 바뀌므로 하지 않고 막는다
-    linked_git = wants_git_init and _git_link(root)
-    git_init = wants_git_init and not linked_git
+    # 링크 .git에 git init하면 링크 대상이 바뀌고, HEAD를 따라갈 수 없는 .git은 손상됐을 수 있으므로 하지 않고 막는다
+    git_unsafe = wants_git_init and git in ("link", "unreadable")
+    git_init = wants_git_init and not git_unsafe
     if root_choice in (2, 3) and not has_git:
         warnings.append("자체 git 저장소가 아니다(git init을 하지 않았다)")
-    if linked_git:
-        warnings.append(GIT_LINK)
+    if git_unsafe:
+        warnings.append(GIT_LINK if git == "link" else GIT_HEAD_UNREADABLE)
     git_missing = git_init and not _git_runnable(root)
     if git_missing:
         warnings.append(GIT_UNAVAILABLE)
@@ -951,7 +964,7 @@ def _build(root_arg: str, answers_file: str) -> _Built:
     blocked = ("abort" if any(x["resolution"] == "abort" for x in conflicts)
                else "source-roots" if len(missing_roots) > 0
                else "conflicts" if any(x["resolution"] is None for x in conflicts)
-               else "git-init" if git_missing or linked_git
+               else "git-init" if git_missing or git_unsafe
                else "apply-choice" if ans["apply"]["choice"] in (3, 4) else None)
     ic = ans["initial_commit"]
     initial_commit: InitialCommit = {"choice": ic["choice"]}

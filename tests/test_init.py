@@ -31,6 +31,8 @@ GIT_UNAVAILABLE = ("git을 실행할 수 없다(git init 불가) — git을 설�
                    "같은 응답으로 다시 계획한다")
 GIT_LINK = (".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — "
             "링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다")
+GIT_HEAD_UNREADABLE = (".git/HEAD를 따라갈 수 없다(순환 링크·권한 등, 기존 .git에 git init하지 않는다) — "
+                       ".git을 고치거나 지운 뒤 같은 응답으로 다시 계획한다")
 GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)"
 GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다"
 ASIDE_LEFT = "적용은 끝났지만 옮겨 둔 옛 자리를 지우지 못했다: "
@@ -666,6 +668,18 @@ class ApplyFailureScopeTest(_InitCase):
             self.assertIn(GIT_LINK, p["warnings"])
         finally:
             os.chmod(locked, 0o755)
+
+    def test_unfollowable_git_head_is_not_repo(self):
+        """실제 .git 안의 HEAD를 따라갈 수 없으면(순환 ELOOP) 저장소가 아니다: blocked(git-init)·GIT_HEAD_UNREADABLE, root=2는 진행"""
+        os.mkdir(os.path.join(self.root, ".git"))
+        os.symlink("HEAD", os.path.join(self.root, ".git", "HEAD"))
+        p = self.plan(RECOMMENDED)
+        self.assertIs(p["git_init"], False)
+        self.assertEqual(p["blocked"], "git-init")
+        self.assertIn(GIT_HEAD_UNREADABLE, p["warnings"])
+        other = self.plan(answers_with({"root": {"choice": 2}}))
+        self.assertIsNone(other["blocked"])
+        self.assertIn("자체 git 저장소가 아니다(git init을 하지 않았다)", other["warnings"])
 
     @unittest.skipIf(IS_ROOT, "root는 읽기 전용 권한을 무시한다")
     def test_aside_cleanup_failure_still_applied(self):
