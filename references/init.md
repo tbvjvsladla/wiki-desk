@@ -186,7 +186,7 @@ node <skill-dir>/src/cli.ts init --answers /absolute/path/to/answers.json --appl
 | `link[]` | `{path, target, action, mode, question}` — 하네스 링크. `mode`는 `symlink` 또는 `copy`(링크를 만들 수 없어 둔 같은 버전 사본) |
 | `conflicts[]` | `{path, reason, allowed, resolution}` — 이미 있는 대상. `resolution`이 `null`이면 처리 미정 |
 | `parent_skills` | 루트의 상위 폴더에서 찾은 같은 이름 스킬(`.agents/skills/wiki-desk`·`.claude/skills/wiki-desk`) 절대경로 |
-| `git_init` | 적용 때 `git init`을 하는지. ①=1이고 `exclude`로 ①을 빼지 않았으며 자체 git 저장소(`.git` 파일, 또는 `HEAD`가 있는 `.git` 디렉터리. 심볼릭 링크는 따라가 판정하고 따라갈 수 없는 링크나 `HEAD`는 저장소가 아니다)가 아니면 true. 빈 `.git`은 저장소가 아니다. 그 조건에서 `.git`이 저장소가 아닌 곳을 가리키는 링크이거나 `HEAD`를 따라갈 수 없는 실제 `.git` 디렉터리면 false이고 `blocked: "git-init"` |
+| `git_init` | 적용 때 `git init`을 하는지. ①=1이고 `exclude`로 ①을 빼지 않았으며 자체 git 저장소(`.git` 파일, 또는 `HEAD`가 있는 `.git` 디렉터리. 심볼릭 링크는 따라가 판정하고 따라갈 수 없는 링크나 `HEAD`는 저장소가 아니다. 다만 git과 같게 내용이 `refs/`로 시작하는 `HEAD` 링크는 대상 ref가 없어도 저장소다)가 아니면 true. 빈 `.git`은 저장소가 아니다. 그 조건에서 `.git`이 저장소가 아닌 곳을 가리키는 링크이거나 `HEAD`를 따라갈 수 없는 실제 `.git` 디렉터리면 false이고 `blocked: "git-init"` |
 | `contract` | `{path, action, source_roots, authority_rules}` 또는 `null`(⑦=3, `exclude`로 ⑦을 뺌, `blocked: "source-roots"`) |
 | `deferred[]` | `{question, choice, note?}` — 미룬 것·직접 서술·`exclude`로 뺀 것(`note: "적용에서 뺐다"`) |
 | `warnings` | 상위 동명 스킬, 자체 git 저장소가 아님, git 실행 불가·링크 `.git`·따라갈 수 없는 `.git/HEAD`·`git init` 실패와 `.git` 처리·적용 실패 사유, 지우지 못한 교체 전 자리 등 |
