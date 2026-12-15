@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "answers": {
+    "root": { "choice": 1 },
+    "skill_layout": { "choice": 1 },
+    "docs_root": { "choice": 1 },
+    "doc_folders": { "choice": 1 },
+    "filename_rule": { "choice": 1 },
+    "git_policy": { "choice": 1 },
+    "wiki_ingest": { "choice": 1 },
+    "charter": { "choice": 1 },
+    "apply": { "choice": 1 },
+    "initial_commit": { "choice": 1 }
+  }
+}

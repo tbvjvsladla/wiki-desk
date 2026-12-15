@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="flow-title flow-desc" font-family="Pretendard, sans-serif" fill="#141413">
+  <title id="flow-title">설치에서 초기화까지 — wiki-desk 3.4.0</title>
+  <desc id="flow-desc">설치는 정본 skills/wiki-desk/와 하네스 링크만 만든다. 설치가 끝나면 초기화를 제안하되 강제하지 않는다. 사용자가 질문 ①부터 ⑨와 끝까지 답하면 프로젝트 밖의 응답 파일에 적고 init --answers로 계획을 본다(쓰기 0). 처리 미정 충돌이 있으면 파일마다 덮어쓰기·혼합·유지·중단을 물어 응답 파일에 적고 다시 계획한다. 충돌이 없으면 --apply로 적용하고 status·check로 확인한 뒤, 초기 커밋은 에이전트가 사용자 확인 뒤에 한다. CLI는 커밋하지 않는다.</desc>
+  <defs>
+    <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 Z" fill="#1B365D"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="720" fill="#f5f4ed"/>
+  <text x="40" y="50" font-size="28" font-weight="700" fill="#1B365D">설치에서 초기화까지</text>
+  <text x="40" y="82" font-size="18" fill="#504e49">설치는 정본과 링크만 만들고, 초기화는 사용자가 고른 것만 계획을 본 뒤 적용합니다</text>
+  <line data-edge="e-install-propose" data-from="install" data-to="propose" x1="250" y1="180" x2="328" y2="180" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-propose-questions" data-from="propose" data-to="questions" x1="560" y1="180" x2="638" y2="180" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-questions-answers" data-from="questions" data-to="answers" x1="870" y1="180" x2="948" y2="180" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-answers-plan" data-from="answers" data-to="plan" x1="1065" y1="240" x2="1065" y2="318" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-plan-decide" data-from="plan" data-to="decide" x1="950" y1="380" x2="872" y2="380" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-decide-apply" data-from="decide" data-to="apply" x1="640" y1="380" x2="562" y2="380" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-decide-ask" data-from="decide" data-to="ask" x1="755" y1="440" x2="755" y2="518" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <polyline data-edge="e-ask-plan" data-from="ask" data-to="plan" points="870,580 1065,580 1065,442" fill="none" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-apply-verify" data-from="apply" data-to="verify" x1="330" y1="380" x2="252" y2="380" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <line data-edge="e-verify-commit" data-from="verify" data-to="commit" x1="135" y1="440" x2="135" y2="518" stroke="#1B365D" stroke-width="2" marker-end="url(#flow-arrow)"/>
+  <rect data-node="install" x="20" y="120" width="230" height="120" rx="28" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="36" y="150" font-size="18" font-weight="700" fill="#1B365D">1. 설치</text>
+  <text x="36" y="176" font-size="16" fill="#141413">정본 skills/wiki-desk/</text>
+  <text x="36" y="198" font-size="16" fill="#141413">+ 하네스 링크</text>
+  <text x="36" y="220" font-size="16" fill="#6b6a64">manifest·테스트 확인</text>
+  <rect data-node="propose" x="330" y="120" width="230" height="120" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="346" y="150" font-size="18" font-weight="700" fill="#1B365D">2. 초기화 제안</text>
+  <text x="346" y="176" font-size="16" fill="#141413">설치가 끝나면 제안</text>
+  <text x="346" y="198" font-size="16" fill="#141413">강제하지 않음</text>
+  <text x="346" y="220" font-size="16" fill="#6b6a64">무응답은 승인이 아님</text>
+  <rect data-node="questions" x="640" y="120" width="230" height="120" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="656" y="150" font-size="18" font-weight="700" fill="#1B365D">3. 질문 ①→⑨→끝</text>
+  <text x="656" y="176" font-size="16" fill="#141413">질문마다 선택지 4개</text>
+  <text x="656" y="198" font-size="16" fill="#141413">1번이 추천</text>
+  <text x="656" y="220" font-size="16" fill="#6b6a64">references/init.md</text>
+  <rect data-node="answers" x="950" y="120" width="230" height="120" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="966" y="150" font-size="18" font-weight="700" fill="#1B365D">4. 응답 파일</text>
+  <text x="966" y="176" font-size="16" fill="#141413">답을 JSON으로 적음</text>
+  <text x="966" y="198" font-size="16" fill="#141413">프로젝트 밖에 둠</text>
+  <text x="966" y="220" font-size="16" fill="#6b6a64">answers.schema.json</text>
+  <rect data-node="plan" x="950" y="320" width="230" height="120" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="3"/>
+  <text x="966" y="350" font-size="18" font-weight="700" fill="#1B365D">5. 계획 (쓰기 0)</text>
+  <text x="966" y="376" font-size="16" fill="#141413">init --answers &lt;파일&gt;</text>
+  <text x="966" y="398" font-size="16" fill="#6b6a64">create·link·contract</text>
+  <text x="966" y="420" font-size="16" fill="#6b6a64">conflicts·warnings</text>
+  <rect data-node="decide" x="640" y="320" width="230" height="120" fill="none" stroke="none"/>
+  <polygon points="755,320 870,380 755,440 640,380" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="755" y="378" font-size="18" font-weight="700" text-anchor="middle" fill="#1B365D">충돌 미정?</text>
+  <text x="755" y="400" font-size="16" text-anchor="middle" fill="#6b6a64">conflicts[]</text>
+  <rect data-node="apply" x="330" y="320" width="230" height="120" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="3"/>
+  <text x="346" y="350" font-size="18" font-weight="700" fill="#1B365D">6. 적용</text>
+  <text x="346" y="376" font-size="16" fill="#141413">init --answers &lt;파일&gt;</text>
+  <text x="346" y="398" font-size="16" fill="#141413">--apply</text>
+  <text x="346" y="420" font-size="16" fill="#6b6a64">⑨에서 1·2를 고른 때만</text>
+  <rect data-node="verify" x="20" y="320" width="230" height="120" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="36" y="350" font-size="18" font-weight="700" fill="#1B365D">7. 확인</text>
+  <text x="36" y="376" font-size="16" fill="#141413">status · check</text>
+  <text x="36" y="398" font-size="16" fill="#141413">링크가 정본을 가리킴</text>
+  <text x="36" y="420" font-size="16" fill="#6b6a64">하네스 인식은 새 세션</text>
+  <rect data-node="ask" x="640" y="520" width="230" height="120" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="656" y="550" font-size="18" font-weight="700" fill="#1B365D">파일마다 처리 묻기</text>
+  <text x="656" y="576" font-size="16" fill="#141413">덮어쓰기·혼합·유지·중단</text>
+  <text x="656" y="598" font-size="16" fill="#6b6a64">응답의 conflicts에 적음</text>
+  <rect data-node="commit" x="20" y="520" width="230" height="120" rx="28" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="36" y="550" font-size="18" font-weight="700" fill="#1B365D">8. 초기 커밋 (끝)</text>
+  <text x="36" y="576" font-size="16" fill="#141413">에이전트가 사용자 확인 뒤</text>
+  <text x="36" y="598" font-size="16" fill="#6b6a64">CLI는 커밋하지 않음</text>
+  <rect data-label-for="e-decide-apply" x="579" y="367" width="44" height="26" fill="#f5f4ed"/>
+  <text x="601" y="386" font-size="16" font-weight="700" text-anchor="middle" fill="#1B365D">없음</text>
+  <rect data-label-for="e-decide-ask" x="733" y="466" width="44" height="26" fill="#f5f4ed"/>
+  <text x="755" y="485" font-size="16" font-weight="700" text-anchor="middle" fill="#1B365D">있음</text>
+  <rect data-label-for="e-ask-plan" x="923" y="567" width="84" height="26" fill="#f5f4ed"/>
+  <text x="965" y="586" font-size="16" font-weight="700" text-anchor="middle" fill="#1B365D">다시 계획</text>
+  <text x="40" y="690" font-size="16" fill="#504e49">CLI는 응답대로 만들기만 합니다. 계획과 적용을 나누고, 커밋·스테이징·hook·cron·전역 설정은 만들지 않습니다.</text>
+</svg>

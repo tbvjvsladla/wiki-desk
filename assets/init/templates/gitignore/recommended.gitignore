@@ -1,0 +1,5 @@
+# wiki-desk init
+{{docs_root}}/*/*
+!{{docs_root}}/*/example.md
+/__llm-wiki/
+# /wiki-desk init

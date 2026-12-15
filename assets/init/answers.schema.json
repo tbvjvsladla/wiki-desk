@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wiki-desk/assets/init/answers.schema.json",
+  "title": "wiki-desk init answers",
+  "$comment": "쓰는 키워드: type, enum, required, properties, additionalProperties(false 또는 스키마), items, minItems, uniqueItems, minimum, maximum, pattern, allOf, if/then. 질문 사이의 조건(③=3이면 ④·⑤·⑦=3, ④의 직접 입력 폴더는 ⑦ rules 필요)과 혼합 허용 경로·파일명 정규식의 named group은 CLI가 검사한다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "answers"],
+  "properties": {
+    "schema_version": { "type": "integer", "enum": [1] },
+    "project_name": { "type": "string", "pattern": "\\S" },
+    "answers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "skill_layout", "docs_root", "doc_folders", "filename_rule", "git_policy", "wiki_ingest", "charter", "apply", "initial_commit"],
+      "properties": {
+        "root": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string", "pattern": "\\S" }
+          },
+          "if": { "properties": { "choice": { "enum": [4] } } },
+          "then": { "required": ["note"] }
+        },
+        "skill_layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string" },
+            "hosts": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "enum": ["claude", "codex", "agy"] }
+            }
+          },
+          "if": { "properties": { "choice": { "enum": [2, 4] } } },
+          "then": { "required": ["hosts"] }
+        },
+        "docs_root": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string" },
+            "path": { "type": "string", "pattern": "^(?!/)(?!\\.\\.(/|$))(?!.*/\\.\\.(/|$))(?!.*//)[^\\\\]+$" }
+          },
+          "if": { "properties": { "choice": { "enum": [2, 4] } } },
+          "then": { "required": ["path"] }
+        },
+        "doc_folders": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string" },
+            "folders": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[^/\\\\.][^/\\\\]*$" }
+            }
+          },
+          "if": { "properties": { "choice": { "enum": [4] } } },
+          "then": { "required": ["folders"] }
+        },
+        "filename_rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string" },
+            "pattern": { "type": "string", "pattern": "\\(\\?<prefix>" }
+          },
+          "if": { "properties": { "choice": { "enum": [4] } } },
+          "then": { "required": ["pattern"] }
+        },
+        "git_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string" },
+            "lines": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "pattern": "^[^#\\s]" }
+            }
+          },
+          "if": { "properties": { "choice": { "enum": [4] } } },
+          "then": { "required": ["lines"] }
+        },
+        "wiki_ingest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string" },
+            "rules": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["folder", "ingest"],
+                "properties": {
+                  "folder": { "type": "string", "pattern": "^[^/\\\\.][^/\\\\]*$" },
+                  "ingest": { "type": "boolean" },
+                  "authority_rank": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "document_type": { "type": "string", "pattern": "\\S" },
+                  "role": { "type": "string", "pattern": "\\S" }
+                },
+                "if": { "properties": { "ingest": { "enum": [true] } } },
+                "then": { "required": ["authority_rank", "document_type", "role"] }
+              }
+            }
+          },
+          "if": { "properties": { "choice": { "enum": [4] } } },
+          "then": { "required": ["rules"] }
+        },
+        "charter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string" },
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "enum": ["rules/workflow.md", "rules/docs.md", "AGENTS.md", "CLAUDE.md"] }
+            }
+          },
+          "if": { "properties": { "choice": { "enum": [4] } } },
+          "then": { "required": ["files"] }
+        },
+        "apply": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string", "pattern": "\\S" },
+            "exclude": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "enum": ["root", "skill_layout", "docs_root", "doc_folders", "filename_rule", "git_policy", "wiki_ingest", "charter"] }
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "choice": { "enum": [2] } } },
+              "then": { "required": ["exclude"] }
+            },
+            {
+              "if": { "properties": { "choice": { "enum": [4] } } },
+              "then": { "required": ["note"] }
+            }
+          ]
+        },
+        "initial_commit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["choice"],
+          "properties": {
+            "choice": { "type": "integer", "enum": [1, 2, 3, 4] },
+            "note": { "type": "string", "pattern": "\\S" }
+          },
+          "if": { "properties": { "choice": { "enum": [4] } } },
+          "then": { "required": ["note"] }
+        }
+      }
+    },
+    "conflicts": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "enum": ["overwrite", "merge", "keep", "abort"] }
+    }
+  }
+}
