@@ -204,15 +204,15 @@
     },
     {
       "path": "references/hosts.md",
-      "bytes": 14415,
+      "bytes": 14530,
       "mode": "0644",
-      "sha256": "9cb290eca2a0dff0688f0bbc838a132e12f4d58b45cb7a981bc99f03625e5cb1"
+      "sha256": "d2b8838bc8df1cb6fcb82ad768d1110a6155e125d98fbe9287b5044bbc04f9bd"
     },
     {
       "path": "references/init.md",
-      "bytes": 21089,
+      "bytes": 21199,
       "mode": "0644",
-      "sha256": "36e30d35e6dfa2a9db916c958aee7e4aed8acf07a9c3997d0454817a9ba37a5c"
+      "sha256": "299521167ee0be4dbf8862f8596353507017a5215d5b540fccb6dcca3303ae32"
     },
     {
       "path": "references/installation.md",
@@ -294,9 +294,9 @@
     },
     {
       "path": "src/init.py",
-      "bytes": 57157,
+      "bytes": 57578,
       "mode": "0644",
-      "sha256": "4fc366849aec0aaa2511eb23969504578ee1c85549f1362ef0a88c794b91f719"
+      "sha256": "66db3fb156507dad2d7a4d79286572258005cce38a37c0f69a1a345264685b89"
     },
     {
       "path": "src/jscompat.py",
@@ -462,9 +462,9 @@
     },
     {
       "path": "tests/test_init.py",
-      "bytes": 48303,
+      "bytes": 49079,
       "mode": "0644",
-      "sha256": "07981ce8ad7ad7c966b8c69ed8806388feae5bbb33116a8061ab7c3416cb5cc5"
+      "sha256": "5ad1f628a9e846398b19eb2600e2a6992b2fb3955d290087aca0a28d94cde88b"
     },
     {
       "path": "tests/test_jscompat.py",
