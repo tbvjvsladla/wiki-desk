@@ -18,7 +18,7 @@
 | `node <skill-dir>/src/cli.ts init --answers <응답 파일>` | 없음 — 계획 JSON 출력 |
 | 위 명령 + `--apply` | 응답대로 정본·링크·문서 루트·`example.md`·헌장·`.gitignore` 블록·위키·`git init` 생성 |
 | `--apply`인데 계획의 `blocked`가 `null`이 아님(미정 충돌·중단·적용 보류·위키 원문 루트 없음·git 실행 불가나 링크 `.git`) | 없음 — JSON을 낸 뒤 exit 1 |
-| `--apply` 중 `git init`이 실패(`blocked: "git-init"`)하거나 다른 쓰기가 실패(`blocked: "apply-failed"`) | 이번 실행이 만든 것을 지우거나 되돌린 뒤 JSON을 내고 exit 1. 새로 생긴 `.git`을 지우지 못하면 남은 `.git`과 사유를 `warnings`에 낸다. 시스템 오류가 아닌 실패와 되돌리기 자체의 실패는 JSON 없이 exit 1이다. 이미 있던 `.git` 안의 변경 등 되돌리지 않는 범위는 [init.md](init.md#계획--확인--적용) 4 |
+| `--apply` 중 `git init`이 실패(`blocked: "git-init"`)하거나 다른 쓰기가 실패(`blocked: "apply-failed"`) | 이번 실행이 만든 것을 지우거나 되돌린 뒤 JSON을 내고 exit 1. `git init` 실패에서 새로 생긴 `.git`을 지우지 못하면 남은 `.git`과 사유를 `warnings`에 낸다. 시스템 오류가 아닌 실패와 `apply-failed`의 되돌리기 자체가 실패하면 JSON 없이 exit 1이다. 이미 있던 `.git` 안의 변경 등 되돌리지 않는 범위는 [init.md](init.md#계획--확인--적용) 4 |
 
 - 헌장·문서 폴더는 초기화 ④·⑧에서 추천하며 강제하지 않는다. 사용자가 고르지 않은 항목은 만들지 않는다. 이미 헌장이 있는 프로젝트가 항목 단위로 옮겨 적을 내용은 [charter.md](charter.md).
 - `--answers`와 `--contract`는 함께 쓸 수 없다.

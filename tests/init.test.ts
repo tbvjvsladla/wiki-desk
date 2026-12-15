@@ -20,6 +20,7 @@ const RECOMMENDED = JSON.parse(fs.readFileSync(path.join(INIT_ASSETS, "recommend
 const MAX_RULE_LINES = 60;
 const GIT_UNAVAILABLE = "git을 실행할 수 없다(git init 불가) — git을 설치하거나 프로젝트 루트에서 git init을 직접 실행한 뒤 같은 응답으로 다시 계획한다";
 const GIT_LINK = ".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — 링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다";
+const GIT_HEAD_UNREADABLE = ".git/HEAD를 따라갈 수 없다(순환 링크·권한 등, 기존 .git에 git init하지 않는다) — .git을 고치거나 지운 뒤 같은 응답으로 다시 계획한다";
 const GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)";
 const GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다";
 const ASIDE_LEFT = "적용은 끝났지만 옮겨 둔 옛 자리를 지우지 못했다: ";
@@ -562,6 +563,18 @@ describe("적용 실패의 범위", () => {
     } finally {
       fs.chmodSync(locked, 0o755);
     }
+  });
+
+  test("실제 .git 안의 HEAD를 따라갈 수 없으면(순환 ELOOP) 저장소가 아니다: blocked(git-init)·GIT_HEAD_UNREADABLE, root=2는 진행", () => {
+    fs.mkdirSync(path.join(root, ".git"));
+    fs.symlinkSync("HEAD", path.join(root, ".git", "HEAD"));
+    const p = plan(RECOMMENDED);
+    assert.equal(p.git_init, false);
+    assert.equal(p.blocked, "git-init");
+    assert.ok(p.warnings.includes(GIT_HEAD_UNREADABLE), p.warnings.join("\n"));
+    const other = plan(answersWith({ root: { choice: 2 } }));
+    assert.equal(other.blocked, null);
+    assert.ok(other.warnings.includes("자체 git 저장소가 아니다(git init을 하지 않았다)"), other.warnings.join("\n"));
   });
 
   test("적용이 끝난 뒤 옮겨 둔 옛 스킬을 지우지 못하면 applied·남은 경로 경고·CLI exit 0", { skip: IS_ROOT && "root는 읽기 전용 권한을 무시한다" }, () => {

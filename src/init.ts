@@ -42,6 +42,7 @@ const ASIDE_RANDOM_BYTES = 8;
 const PERMISSION_BITS = 0o777;
 const GIT_UNAVAILABLE = "git을 실행할 수 없다(git init 불가) — git을 설치하거나 프로젝트 루트에서 git init을 직접 실행한 뒤 같은 응답으로 다시 계획한다";
 const GIT_LINK = ".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — 링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다";
+const GIT_HEAD_UNREADABLE = ".git/HEAD를 따라갈 수 없다(순환 링크·권한 등, 기존 .git에 git init하지 않는다) — .git을 고치거나 지운 뒤 같은 응답으로 다시 계획한다";
 const GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)";
 const GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다";
 const gitLeftover = (reason: string): string => `git init이 만든 .git을 지우지 못했다(${reason}) — 확인 후 지우고 다시 계획한다`;
@@ -374,19 +375,34 @@ function copyTree(src: string, dest: string): void {
 }
 
 /**
- * 자체 git 저장소인지: `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리.
- * 설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정한다.
- * 링크 `.git`을 따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
+ * `.git`의 상태. repo=자체 git 저장소, link=저장소가 아닌 곳을 가리키는 심볼릭 링크,
+ * unreadable=실제 `.git` 디렉터리의 `HEAD`를 따라갈 수 없음, none=그 밖(없음·`HEAD` 없는 `.git` 등).
+ */
+type GitState = "repo" | "link" | "unreadable" | "none";
+
+/**
+ * `.git`의 상태를 본다. 자체 저장소는 `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리다.
+ * 설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정하고,
+ * 따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
  * 빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
  */
-function ownGitRepo(root: string): boolean {
+function gitState(root: string): GitState {
+  const dir = path.join(root, GIT_DIR);
+  const notRepo: GitState = gitLink(root) ? "link" : "none";
+  let st: fs.Stats | undefined;
   try {
-    const st = fs.statSync(path.join(root, GIT_DIR), { throwIfNoEntry: false });
-    if (st === undefined) return false;
-    if (st.isFile()) return true;
-    return st.isDirectory() && fs.statSync(path.join(root, GIT_DIR, GIT_HEAD), { throwIfNoEntry: false }) !== undefined;
+    st = fs.statSync(dir, { throwIfNoEntry: false });
   } catch (err) {
-    if (systemErrorCode(err) !== null && gitLink(root)) return false;
+    if (systemErrorCode(err) !== null && notRepo === "link") return "link";
+    throw err;
+  }
+  if (st === undefined) return notRepo;
+  if (st.isFile()) return "repo";
+  if (!st.isDirectory()) return notRepo;
+  try {
+    return fs.statSync(path.join(dir, GIT_HEAD), { throwIfNoEntry: false }) === undefined ? notRepo : "repo";
+  } catch (err) {
+    if (systemErrorCode(err) !== null) return notRepo === "link" ? "link" : "unreadable";
     throw err;
   }
 }
@@ -638,13 +654,14 @@ function build(rootArg: string, answersFile: string): Built {
   // ① 루트·git
   const parents = parentSkills(root, warnings);
   for (const p of parents) warnings.push(`상위 폴더에 같은 이름의 스킬이 있다(이 프로젝트는 쓰지 않는다): ${p}`);
-  const hasGit = ownGitRepo(root);
+  const git = gitState(root);
+  const hasGit = git === "repo";
   const wantsGitInit = ans.root.choice === 1 && !hasGit && !excluded.has("root");
-  // 저장소가 아닌 곳을 가리키는 링크 .git에 git init하면 링크 대상이 바뀌므로 하지 않고 막는다
-  const linkedGit = wantsGitInit && gitLink(root);
-  const gitInit = wantsGitInit && !linkedGit;
+  // 링크 .git에 git init하면 링크 대상이 바뀌고, HEAD를 따라갈 수 없는 .git은 손상됐을 수 있으므로 하지 않고 막는다
+  const gitUnsafe = wantsGitInit && (git === "link" || git === "unreadable");
+  const gitInit = wantsGitInit && !gitUnsafe;
   if ((ans.root.choice === 2 || ans.root.choice === 3) && !hasGit) warnings.push("자체 git 저장소가 아니다(git init을 하지 않았다)");
-  if (linkedGit) warnings.push(GIT_LINK);
+  if (gitUnsafe) warnings.push(git === "link" ? GIT_LINK : GIT_HEAD_UNREADABLE);
   const gitMissing = gitInit && !gitRunnable(root);
   if (gitMissing) warnings.push(GIT_UNAVAILABLE);
   if (ans.root.choice === 4) deferred.push({ question: "root", choice: 4, note: ans.root.note! });
@@ -661,7 +678,7 @@ function build(rootArg: string, answersFile: string): Built {
   const blocked: InitPlan["blocked"] = conflicts.some((x) => x.resolution === "abort") ? "abort"
     : missingRoots.length > 0 ? "source-roots"
       : conflicts.some((x) => x.resolution === null) ? "conflicts"
-        : gitMissing || linkedGit ? "git-init"
+        : gitMissing || gitUnsafe ? "git-init"
           : ans.apply.choice === 3 || ans.apply.choice === 4 ? "apply-choice" : null;
   const ic = ans.initial_commit;
 

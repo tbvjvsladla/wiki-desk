@@ -209,21 +209,21 @@
     },
     {
       "path": "references/hosts.md",
-      "bytes": 14255,
+      "bytes": 14330,
       "mode": "0644",
-      "sha256": "a00fbfe7a9813bd2df325213c4abc9d83982a5deb75f3b52d24f6a1609fc8955"
+      "sha256": "41b26f6bef473083e238a03c60b9863fe5134efd4a9ae92d57c18c80205dea79"
     },
     {
       "path": "references/init.md",
-      "bytes": 19653,
+      "bytes": 19986,
       "mode": "0644",
-      "sha256": "7f529562774672bd7c56a66c73d37c512a1ee7a34d87a949edb027c6cbad6c59"
+      "sha256": "6bad978ae838b87a1a8b3c9f5c0e981669b4f48da06760f6e10c8a5031ce01ba"
     },
     {
       "path": "references/installation.md",
-      "bytes": 5924,
+      "bytes": 5969,
       "mode": "0644",
-      "sha256": "5afb1cf9933e2d83867af442261669b3f7cd2b0766240f1519a03a7f72059880"
+      "sha256": "aa77b2427bf000d9a6dbf3d9e037761727e81e46d97d891c5ebc5458f902f797"
     },
     {
       "path": "references/maintenance.md",
@@ -299,9 +299,9 @@
     },
     {
       "path": "src/init.ts",
-      "bytes": 50048,
+      "bytes": 50959,
       "mode": "0644",
-      "sha256": "d57599758b59519d747bf7ed2e08e10e488e6cedaea0cb52b95bdea49c6945c8"
+      "sha256": "dd8b15337ed11be2cb9b403d36f5839bf05616c3adf2aca4cb6839bae23a234d"
     },
     {
       "path": "src/links.ts",
@@ -449,9 +449,9 @@
     },
     {
       "path": "tests/init.test.ts",
-      "bytes": 39812,
+      "bytes": 40722,
       "mode": "0644",
-      "sha256": "a3e9956708342d5fb0d45cb5f693115d8b4a2d7306456d07d037bc35691e6094"
+      "sha256": "73ed4682796031d16b9aa6f52507d64655e60ee5b92e8b464f553db3d330ef54"
     },
     {
       "path": "tests/links.test.ts",
