@@ -580,10 +580,10 @@ def _copy_tree(src: str, dest: str) -> None:
 
 
 def _stat(p: str) -> os.stat_result | None:
-    """`fs.statSync(p, {throwIfNoEntry: false})`(심볼릭 링크를 따라간다)"""
+    """`fs.statSync(p, {throwIfNoEntry: false})`(심볼릭 링크를 따라간다, ENOENT·ENOTDIR이면 None)"""
     try:
         return os.stat(p)
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         return None
 
 
@@ -591,14 +591,20 @@ def _own_git_repo(root: str) -> bool:
     """자체 git 저장소인지: `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리.
 
     설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정한다.
+    링크 `.git`을 따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
     빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
     """
-    st = _stat(os.path.join(root, GIT_DIR))
-    if st is None:
-        return False
-    if stat.S_ISREG(st.st_mode):
-        return True
-    return stat.S_ISDIR(st.st_mode) and _stat(os.path.join(root, GIT_DIR, GIT_HEAD)) is not None
+    try:
+        st = _stat(os.path.join(root, GIT_DIR))
+        if st is None:
+            return False
+        if stat.S_ISREG(st.st_mode):
+            return True
+        return stat.S_ISDIR(st.st_mode) and _stat(os.path.join(root, GIT_DIR, GIT_HEAD)) is not None
+    except OSError:
+        if _git_link(root):
+            return False
+        raise
 
 
 def _git_link(root: str) -> bool:

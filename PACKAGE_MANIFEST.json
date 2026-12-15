@@ -204,27 +204,27 @@
     },
     {
       "path": "references/hosts.md",
-      "bytes": 14136,
+      "bytes": 14340,
       "mode": "0644",
-      "sha256": "4495cb5200eb682866964946f27bb58ce269f3cd993d48f17ff5403b52ac3372"
+      "sha256": "4732a96bd130dfb9a94767f5667d8296cc9fcc6b7e7f9aed574b9d327dd8f5d2"
     },
     {
       "path": "references/init.md",
-      "bytes": 20606,
+      "bytes": 20756,
       "mode": "0644",
-      "sha256": "dbcf0b41c5d42480a9430a85426d0ce99d7412d2aa8158e673580317eeeaee8d"
+      "sha256": "9e3eb475f499d0a26be01813dee2a1e38c0501a858cb967053f6f1cc2e7bf3d3"
     },
     {
       "path": "references/installation.md",
-      "bytes": 5775,
+      "bytes": 5964,
       "mode": "0644",
-      "sha256": "729f7cec02bcabf3ac9ee550861998f26ac78b7309c3a1a905136e61d5d0a7ab"
+      "sha256": "19c7b77d71d3fd80d5632deffcf77a50bbf585b7a5accb1a92e2487ca07888e6"
     },
     {
       "path": "references/maintenance.md",
-      "bytes": 3830,
+      "bytes": 3875,
       "mode": "0644",
-      "sha256": "cc8276182f85dd339cf9cd9c83aea3965e4df407f5dc477ce8a4553c3ac9c64c"
+      "sha256": "8ef7d38c651289afd19db1b81324465488599346187d3ab54359616001b2968a"
     },
     {
       "path": "references/okf.md",
@@ -294,9 +294,9 @@
     },
     {
       "path": "src/init.py",
-      "bytes": 55813,
+      "bytes": 56133,
       "mode": "0644",
-      "sha256": "0034a89e658c58702e6322b4d7fc7d0c7303cf4586846efc29bb2c05bc0c17b4"
+      "sha256": "30e627b43f9cd096e5f3848a377f948f7cc04021f8419b8ca368392146162bb3"
     },
     {
       "path": "src/jscompat.py",
@@ -462,9 +462,9 @@
     },
     {
       "path": "tests/test_init.py",
-      "bytes": 44810,
+      "bytes": 46582,
       "mode": "0644",
-      "sha256": "5b859425f28f1bfb5bcf7a829fbc3538550bd05ad6e334d1d02229725c760c3b"
+      "sha256": "afa8335c06a511d9cd31a6f13703bcff29b0887feecbe2c20a747144aa7bcb4b"
     },
     {
       "path": "tests/test_jscompat.py",

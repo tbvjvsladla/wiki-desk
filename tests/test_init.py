@@ -635,6 +635,38 @@ class ApplyFailureScopeTest(_InitCase):
         self.assertEqual(os.listdir(bare), [])
         self.assertIsNone(self.plan(answers_with({"root": {"choice": 2}}))["blocked"])
 
+    def test_unfollowable_git_link_is_not_repo(self):
+        """따라갈 수 없는 링크 .git(순환 ELOOP·중간 경로가 파일 ENOTDIR)은 저장소가 아니다: blocked(git-init)·GIT_LINK, root=2는 진행"""
+        plain = os.path.join(self.tmp, "plain-file")
+        with open(plain, "w", encoding="utf-8") as f:
+            f.write("x\n")
+        for target in (".git", os.path.join(plain, "sub")):
+            with self.subTest(target=target):
+                os.symlink(target, os.path.join(self.root, ".git"))
+                p = self.plan(RECOMMENDED)
+                self.assertIs(p["git_init"], False)
+                self.assertEqual(p["blocked"], "git-init")
+                self.assertIn(GIT_LINK, p["warnings"])
+                other = self.plan(answers_with({"root": {"choice": 2}}))
+                self.assertIsNone(other["blocked"])
+                self.assertIn("자체 git 저장소가 아니다(git init을 하지 않았다)", other["warnings"])
+                os.unlink(os.path.join(self.root, ".git"))
+
+    @unittest.skipIf(IS_ROOT, "root는 읽기 전용 권한을 무시한다")
+    def test_unreadable_git_link_is_not_repo(self):
+        """읽을 수 없는 곳을 가리키는 링크 .git(EACCES)은 저장소가 아니다: blocked(git-init)·GIT_LINK"""
+        locked = os.path.join(self.tmp, "locked")
+        os.makedirs(os.path.join(locked, "inner"))
+        os.symlink(os.path.join(locked, "inner"), os.path.join(self.root, ".git"))
+        os.chmod(locked, 0o000)
+        try:
+            p = self.plan(RECOMMENDED)
+            self.assertIs(p["git_init"], False)
+            self.assertEqual(p["blocked"], "git-init")
+            self.assertIn(GIT_LINK, p["warnings"])
+        finally:
+            os.chmod(locked, 0o755)
+
     @unittest.skipIf(IS_ROOT, "root는 읽기 전용 권한을 무시한다")
     def test_aside_cleanup_failure_still_applied(self):
         """적용이 끝난 뒤 옮겨 둔 옛 스킬을 지우지 못하면 applied·남은 경로 경고·CLI exit 0"""
