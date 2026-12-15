@@ -87,8 +87,8 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 
 - **스킬 폴더(`<skill-dir>` — 정본 `skills/wiki-desk/` 권장. Claude Code `.claude/skills/wiki-desk`, Codex·agy `.agents/skills/wiki-desk`는 정본을 가리키는 링크)**: `SKILL.md`(사서 계약·질의 루프), `src/`(CLI와 모듈), `references/`(호스트·설치·초기화·헌장·업그레이드·OKF·권위·유지보수), `tests/`(node:test), `assets/`(계약 예제, 초기화 질문·스키마·템플릿 `assets/init/`, README 그림). 여러 하네스를 함께 써도 정본은 하나입니다.
 - **위키(`__llm-wiki/`, 프로젝트 루트)**: 브랜치마다 따로 갖는 지식층입니다.
-  - `contract.json` — 프로젝트와 합의한 계약(추적)
-  - `receipt.json` — wiki-desk가 만든 파일과 그 hash(추적). 사람이 고친 카드를 덮어쓰지 않기 위한 소유권 기록입니다.
+  - `contract.json` — 프로젝트와 합의한 계약. git 추적 여부는 초기화 ⑥ `git_policy`가 정합니다(추천안은 위키 전체 비추적).
+  - `receipt.json` — wiki-desk가 만든 파일과 그 hash. 사람이 고친 카드를 덮어쓰지 않기 위한 소유권 기록입니다. 추적 여부는 `contract.json`과 같이 ⑥을 따릅니다.
   - `cards/<원문 경로>.card.md` — 원문 1건당 OKF 0.2 카드 1장. frontmatter 값은 원문 것을 그대로 옮기고, `description`은 원문에 있으면 복사·없으면 null입니다.
   - `index.md`, `log.md` — OKF 예약 파일
   - `.cache/index.json` — 파생 검색 색인(추적 제외, 질의 때 바뀐 원문만 재색인)
@@ -103,7 +103,7 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 | 실행 | Python 3.10+ · PyYAML | Node.js 24+, `.ts` 직접 실행, npm 설치 없음 |
 | 위키 내용 | OKF 위키 문서 + 원문 registry | 원문 1건당 포인터 카드 |
 | 질의 결과 | 일치 후보·경로·coverage | 후보 + 헤딩 경로가 붙은 근거 span |
-| 계약·소유권 위치 | 스킬 안 `project/` (receipt 추적 제외) | 위키 안 `contract.json`·`receipt.json` (둘 다 추적) |
+| 계약·소유권 위치 | 스킬 안 `project/` (receipt 추적 제외) | 위키 안 `contract.json`·`receipt.json` (추적 여부는 초기화 ⑥, 추천안은 비추적) |
 | 사람 수정 보호 | receipt sticky 보호 | 카드별 `protected`, 사람 확인(`verified`) 카드는 `reverify` |
 | 범위 | 설치기·adopt·rebuild·1.0 이관·format | init(`--answers`·`--contract`)·sync·query·read·tree·check·status·remove (1.0 이관·format 없음) |
 
@@ -133,6 +133,8 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
   SOURCE="/absolute/path/to/wiki-desk"     # 이 저장소를 받은 폴더(git clone)
   VERSION="v3.4.0"
   PROJECT="/absolute/path/to/project"      # 설치할 프로젝트 루트
+  case "$PROJECT" in /*) ;; *) PROJECT="$PWD/$PROJECT" ;; esac   # 상대 경로도 절대 경로로(상위 경로 확인이 / 에서 끝난다)
+  if [ -d "$PROJECT" ]; then PROJECT=$(cd "$PROJECT" && pwd -P); fi
   LINKS=".claude/skills/wiki-desk"         # Claude Code. Codex·agy는 ".agents/skills/wiki-desk". 여럿이면 공백으로 나열
   CANON="$PROJECT/skills/wiki-desk"
   if [ -e "$CANON" ] || [ -L "$CANON" ]; then

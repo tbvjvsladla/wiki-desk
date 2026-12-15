@@ -29,9 +29,9 @@
     },
     {
       "path": "README.md",
-      "bytes": 30986,
+      "bytes": 31391,
       "mode": "0644",
-      "sha256": "10bade715f134ab00aaec76a9206725a0d2e3c0bcc398e3eb181ea51e0afd67e"
+      "sha256": "6d02b6890a7303529ceb3291ab79965bbb9fb572a3a048c78a2ca196f0f1905c"
     },
     {
       "path": "SKILL.md",
@@ -209,21 +209,21 @@
     },
     {
       "path": "references/hosts.md",
-      "bytes": 13630,
+      "bytes": 14051,
       "mode": "0644",
-      "sha256": "1b2ced22c3533c15be0666a108fb5c6b47740a8571986d7706826597e51b704e"
+      "sha256": "5fdf7acaf35151a3c322cf0f9799941193656e8e4a9c30397b93a5ddb1b23b3d"
     },
     {
       "path": "references/init.md",
-      "bytes": 18153,
+      "bytes": 19503,
       "mode": "0644",
-      "sha256": "40eb6385bc740482b9db6ab393322944b8349d34942da70771bd425c0e4592d0"
+      "sha256": "8e174fde6a5e8b06d24c7505accc31d0f6c41271b6acf6d3c505894f16f2e8c0"
     },
     {
       "path": "references/installation.md",
-      "bytes": 5381,
+      "bytes": 5735,
       "mode": "0644",
-      "sha256": "e82604f5c623fd7b6c2f3346d266d3a58bdca0d49c66751f243b25643f6449a0"
+      "sha256": "4169f14ed670c514dcf6eb5162d014d49ddcf9d60dc7f922509f0e71dc893cbd"
     },
     {
       "path": "references/maintenance.md",
@@ -299,9 +299,9 @@
     },
     {
       "path": "src/init.ts",
-      "bytes": 46605,
+      "bytes": 49776,
       "mode": "0644",
-      "sha256": "22fc8f8b17c6acbca7fb5e57e3c4b0fc91bb1ee8fdb7796ac42b9a4aaf6d8c35"
+      "sha256": "74902b3581835bbe19cb0eab234fbe64b6825a07cb0f2f723551c690a88c39a5"
     },
     {
       "path": "src/links.ts",
@@ -449,9 +449,9 @@
     },
     {
       "path": "tests/init.test.ts",
-      "bytes": 31165,
+      "bytes": 38251,
       "mode": "0644",
-      "sha256": "225385a0446f0542c903c973afee91a03f58cf9254cee292b7ff23a525c86e99"
+      "sha256": "4123bbe241d22748180ab2585064e3a3e7fd841474c83bc66556dc39a4769881"
     },
     {
       "path": "tests/links.test.ts",
@@ -503,9 +503,9 @@
     },
     {
       "path": "tests/skill-doc.test.ts",
-      "bytes": 7905,
+      "bytes": 9157,
       "mode": "0644",
-      "sha256": "73cfd7acc21c3c32f731f681c36c534d8f57f24894ab501b992828e733e1e653"
+      "sha256": "e5977ab658de145626a5253363af724aa97edfdeaf04673d805c37d422cbc985"
     },
     {
       "path": "tests/tokenize.test.ts",

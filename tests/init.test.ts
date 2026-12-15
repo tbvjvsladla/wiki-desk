@@ -19,6 +19,12 @@ const SCHEMA = JSON.parse(fs.readFileSync(path.join(INIT_ASSETS, "answers.schema
 const RECOMMENDED = JSON.parse(fs.readFileSync(path.join(INIT_ASSETS, "recommended.answers.json"), "utf8")) as Answers;
 const MAX_RULE_LINES = 60;
 const GIT_UNAVAILABLE = "git을 실행할 수 없다(git init 불가) — git을 설치하거나 프로젝트 루트에서 git init을 직접 실행한 뒤 같은 응답으로 다시 계획한다";
+const GIT_LINK = ".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — 링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다";
+const GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)";
+const GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다";
+const ASIDE_LEFT = "적용은 끝났지만 옮겨 둔 옛 자리를 지우지 못했다: ";
+/** git init이 .git을 만든 뒤 실패하게 하는 환경(잘못된 기본 브랜치 이름) */
+const BAD_BRANCH_ENV = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "init.defaultBranch", GIT_CONFIG_VALUE_0: "bad..name" };
 /** root(euid 0)는 읽기 전용 권한을 무시하므로 권한으로 실패를 만드는 테스트를 건너뛴다 */
 const IS_ROOT = process.geteuid?.() === 0;
 
@@ -48,6 +54,21 @@ const plan = (a: Answers, extra: Partial<Parameters<typeof initFromAnswers>[2]> 
 const apply = (a: Answers, extra: Partial<Parameters<typeof initFromAnswers>[2]> = {}): InitPlan =>
   initFromAnswers(root, writeAnswers(a), { apply: true, now: NOW, ...extra });
 const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args, "--root", root], { encoding: "utf8" });
+/** 환경 변수를 더한 채 fn을 실행한다(git 자식 프로세스가 물려받는다) */
+function withEnv<T>(env: Record<string, string>, fn: () => T): T {
+  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+/** 비-fallback 시스템 오류로 링크 쓰기를 실패시키는 주입 함수(root에서도 실패한다) */
+const ioError = (): never => { throw Object.assign(new Error("i/o error"), { code: "EIO", errno: -5 }); };
 
 const put = (rel: string, data: string): void => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -400,7 +421,8 @@ describe("배치·환경", () => {
       const done = apply(RECOMMENDED);
       assert.equal(done.blocked, "git-init");
       assert.equal(done.applied, false);
-      assert.ok(done.warnings.some((w) => w.startsWith("git init 실패(exit ") && w.includes("아무것도 쓰지 않았다")), done.warnings.join("\n"));
+      assert.ok(done.warnings.some((w) => w.startsWith("git init 실패(exit ") && w.includes("다른 쓰기는 하지 않았다")), done.warnings.join("\n"));
+      assert.ok(done.warnings.includes(GIT_KEPT), done.warnings.join("\n"));
       assert.deepEqual(snapshot(), before);
       assert.equal(cli("init", "--answers", writeAnswers(RECOMMENDED), "--apply").status, 1);
       assert.deepEqual(snapshot(), before);
@@ -432,6 +454,108 @@ describe("배치·환경", () => {
       assert.deepEqual(snapshot(), before);
     } finally {
       fs.chmodSync(agents, 0o755);
+    }
+  });
+});
+
+describe("적용 실패의 범위", () => {
+  test("git init이 .git을 만든 뒤 실패하면 그 .git을 지우고 다른 쓰기 없음, blocked(git-init)·CLI exit 1", () => {
+    withEnv(BAD_BRANCH_ENV, () => {
+      const done = apply(RECOMMENDED);
+      assert.equal(done.blocked, "git-init");
+      assert.equal(done.applied, false);
+      assert.ok(done.warnings.some((w) => w.startsWith("git init 실패(exit ") && w.includes("다른 쓰기는 하지 않았다")), done.warnings.join("\n"));
+      assert.ok(done.warnings.includes(GIT_REMOVED), done.warnings.join("\n"));
+      assert.deepEqual(fs.readdirSync(root), []);
+      const r = cli("init", "--answers", writeAnswers(RECOMMENDED), "--apply");
+      assert.equal(r.status, 1);
+      assert.ok((JSON.parse(r.stdout) as InitPlan).warnings.includes(GIT_REMOVED));
+      assert.deepEqual(fs.readdirSync(root), []);
+    });
+  });
+
+  test("이번 실행 전부터 있던 HEAD 없는 .git에서 git init이 실패하면 .git을 그대로 두고 그 사실을 알린다", () => {
+    put(".git/config", "[user]\n\tname = keepme\n");
+    withEnv(BAD_BRANCH_ENV, () => {
+      const done = apply(RECOMMENDED);
+      assert.equal(done.blocked, "git-init");
+      assert.ok(done.warnings.includes(GIT_KEPT), done.warnings.join("\n"));
+      assert.ok(!done.warnings.includes(GIT_REMOVED));
+    });
+    assert.deepEqual(fs.readdirSync(root), [".git"]);
+    assert.match(read(".git/config"), /name = keepme/);
+  });
+
+  test("기존 빈 .git에서 적용이 실패하면 .git 안에 새로 생긴 항목까지 모두 되돌린다(apply-failed)", () => {
+    fs.mkdirSync(path.join(root, ".git"));
+    const before = snapshot();
+    const done = apply(RECOMMENDED, { symlink: ioError });
+    assert.equal(done.blocked, "apply-failed");
+    assert.ok(done.warnings.some((w) => w.startsWith("적용 실패(.agents/skills/wiki-desk: EIO) — 이번 적용에서 쓴 것을 모두 되돌렸다")), done.warnings.join("\n"));
+    assert.deepEqual(snapshot(), before);
+  });
+
+  test("기존 비어 있지 않은 HEAD 없는 .git에서 적용이 실패하면 되돌리지 못한 .git 안의 변경을 알린다", () => {
+    put(".git/config", "[user]\n\tname = keepme\n");
+    put("README.md", "원래\n");
+    const done = apply(RECOMMENDED, { symlink: ioError });
+    assert.equal(done.blocked, "apply-failed");
+    const warning = done.warnings.find((w) => w.startsWith("적용 실패(.agents/skills/wiki-desk: EIO) — "));
+    assert.ok(warning !== undefined, done.warnings.join("\n"));
+    assert.doesNotMatch(warning, /모두 되돌렸다/);
+    assert.match(warning, /이번 실행 전부터 있던 \.git 안의 기존 항목\(config·hooks 등\)을 git init이 바꾼 것은 되돌리지 않았다/);
+    assert.deepEqual(fs.readdirSync(root).sort(), [".git", "README.md"]);
+    assert.deepEqual(fs.readdirSync(path.join(root, ".git")), ["config"]);
+    assert.match(read(".git/config"), /name = keepme/);
+  });
+
+  test("심볼릭 링크 .git은 따라가 판정한다: 저장소면 git init 없음, 저장소가 아니면 blocked(git-init)·링크 대상 그대로", () => {
+    const real = path.join(tmp, "real");
+    fs.mkdirSync(real);
+    assert.equal(spawnSync("git", ["init", "-q", real]).status, 0);
+    fs.symlinkSync(path.join(real, ".git"), path.join(root, ".git"));
+    const repo = plan(RECOMMENDED);
+    assert.equal(repo.git_init, false);
+    assert.equal(repo.blocked, null);
+    fs.unlinkSync(path.join(root, ".git"));
+    const bare = path.join(tmp, "not-a-repo");
+    fs.mkdirSync(bare);
+    fs.symlinkSync(bare, path.join(root, ".git"));
+    const p = plan(RECOMMENDED);
+    assert.equal(p.git_init, false);
+    assert.equal(p.blocked, "git-init");
+    assert.ok(p.warnings.includes(GIT_LINK), p.warnings.join("\n"));
+    const before = snapshot();
+    const done = apply(RECOMMENDED);
+    assert.equal(done.blocked, "git-init");
+    assert.deepEqual(snapshot(), before);
+    assert.deepEqual(fs.readdirSync(bare), []);
+    assert.equal(plan(answersWith({ root: { choice: 2 } })).blocked, null);
+  });
+
+  test("적용이 끝난 뒤 옮겨 둔 옛 스킬을 지우지 못하면 applied·남은 경로 경고·CLI exit 0", { skip: IS_ROOT && "root는 읽기 전용 권한을 무시한다" }, () => {
+    put("skills/wiki-desk/package.json", JSON.stringify({ version: "0.0.1" }));
+    put("skills/wiki-desk/locked/f", "x\n");
+    const locked = path.join(root, "skills/wiki-desk/locked");
+    fs.chmodSync(locked, 0o555);
+    const unlock = (): void => {
+      for (const name of fs.readdirSync(path.join(root, "skills"))) {
+        const dir = path.join(root, "skills", name, "locked");
+        if (fs.existsSync(dir)) fs.chmodSync(dir, 0o755);
+      }
+    };
+    try {
+      const r = cli("init", "--answers", writeAnswers(answersWith({}, { conflicts: { "skills/wiki-desk": "overwrite" } })), "--apply");
+      assert.equal(r.status, 0, r.stderr);
+      const done = JSON.parse(r.stdout) as InitPlan;
+      assert.equal(done.applied, true);
+      assert.equal(done.blocked, null);
+      const left = fs.readdirSync(path.join(root, "skills")).filter((n) => n.startsWith(".wiki-desk-aside-"));
+      assert.equal(left.length, 1);
+      assert.ok(done.warnings.some((w) => w.startsWith(`${ASIDE_LEFT}${path.join(root, "skills", left[0]!)} (EACCES)`)), done.warnings.join("\n"));
+      assert.equal(read("skills/wiki-desk/package.json"), fs.readFileSync(path.join(SKILL, "package.json"), "utf8"));
+    } finally {
+      unlock();
     }
   });
 });

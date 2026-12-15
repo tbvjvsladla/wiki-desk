@@ -2,7 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { SEARCH_V32_KEYS } from "../src/contract.ts";
 
 const read = (rel: string): string => fs.readFileSync(path.join(import.meta.dirname, "..", rel), "utf8");
@@ -95,6 +97,25 @@ test("hosts.md 설치 블록은 첫 쓰기 전에 자체 git 루트를 확인하
   assert.ok(b.includes(`for S in ${HOST_PATHS[1]} ${HOST_PATHS[0]}; do`), "상위 점검 경로에 두 호스트 경로가 없음");
   assert.doesNotMatch(b, /^\s*git(?:\s+-C\s+\S+)?\s+init\b/m, "설치 블록이 git init을 실행함");
   assert.ok(hosts.includes("--skip-git-repo-check"), "hosts.md에 Codex의 --skip-git-repo-check 안내 없음");
+});
+
+test("hosts.md 설치 블록의 점검 부분은 상대 경로 PROJECT(., proj, 없는 폴더)에서도 절대 경로로 바꿔 끝난다", () => {
+  const b = bashBlocks(read("references/hosts.md")).find((x) => x.includes("git -C \"$SOURCE\" archive"))!;
+  const checks = b.slice(0, b.indexOf('  mkdir -p "$CANON"')) + "  printf 'PROJECT=%s\\n' \"$PROJECT\"\n)\n";
+  const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wd-block-")));
+  try {
+    fs.mkdirSync(path.join(cwd, "proj"));
+    for (const [rel, abs] of [[".", cwd], ["proj", path.join(cwd, "proj")], ["new/sub", path.join(cwd, "new/sub")]] as const) {
+      const script = checks.replace('PROJECT="/absolute/path/to/project"', `PROJECT="${rel}"`);
+      assert.ok(script.includes(`PROJECT="${rel}"`));
+      const r = spawnSync("bash", ["-c", script], { cwd, encoding: "utf8", timeout: 10_000 });
+      assert.equal(r.status, 0, `${rel}: status ${r.status} signal ${r.signal} ${r.stderr}`);
+      assert.match(r.stdout, /^권장: /m, rel);
+      assert.ok(r.stdout.includes(`PROJECT=${abs}\n`), `${rel}: ${r.stdout}`);
+    }
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("README 설치 여정 1의 설치 블록은 hosts.md 정본 블록과 같다", () => {

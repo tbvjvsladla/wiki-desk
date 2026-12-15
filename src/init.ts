@@ -1,7 +1,7 @@
 // init --answers: 추천안 응답 파일 → 초기화 계획(JSON) → --apply 시 생성.
 // 질문·선택지·상수·템플릿은 assets/init/에 있고 이 파일은 그 데이터를 해석만 한다(문구를 코드에 두지 않는다).
 // 충돌이 하나라도 풀리지 않았거나 abort·적용 보류(⑨=3·4)이면 아무것도 쓰지 않는다. 커밋은 하지 않는다.
-// 적용은 git init을 첫 쓰기로 하고(실패하면 쓰기 0), 그 뒤 쓰기가 하나라도 실패하면 이번 적용에서 쓴 것을 모두 되돌린다.
+// 적용은 git init을 첫 쓰기로 하고(실패하면 다른 쓰기 없이 이번에 생긴 .git만 지운다), 그 뒤 쓰기가 시스템 오류로 실패하면 이번 적용에서 쓴 것을 되돌린다.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -41,11 +41,17 @@ const ASIDE_RANDOM_BYTES = 8;
 /** 권한 비트(덮어쓴 파일을 되돌릴 때 원래 mode) */
 const PERMISSION_BITS = 0o777;
 const GIT_UNAVAILABLE = "git을 실행할 수 없다(git init 불가) — git을 설치하거나 프로젝트 루트에서 git init을 직접 실행한 뒤 같은 응답으로 다시 계획한다";
-const GIT_LEFTOVER = "git init이 남긴 .git이 있다 — 확인 후 지우고 다시 적용한다";
+const GIT_LINK = ".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — 링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다";
+const GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)";
+const GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다";
+const gitLeftover = (reason: string): string => `git init이 만든 .git을 지우지 못했다(${reason}) — 확인 후 지우고 다시 계획한다`;
 const gitInitFailed = (status: number | null, stderr: string): string =>
-  `git init 실패(exit ${status}): ${stderr} — 아무것도 쓰지 않았다. 프로젝트 루트에서 git init을 직접 실행하거나(sandbox 하네스면 권한 상승 승인) 같은 응답으로 다시 계획·적용한다`;
-const applyFailed = (label: string, code: string): string =>
-  `적용 실패(${label}: ${code}) — 이번 적용에서 쓴 것을 모두 되돌렸다. 그 경로에 쓸 수 있게 한 뒤(sandbox 하네스면 권한 상승 승인이나 사용자의 직접 실행) 같은 응답으로 다시 계획·적용한다`;
+  `git init 실패(exit ${status}): ${stderr} — 다른 쓰기는 하지 않았다. 프로젝트 루트에서 git init을 직접 실행하거나(sandbox 하네스면 권한 상승 승인) 같은 응답으로 다시 계획·적용한다`;
+const RETRY_AFTER_FIX = "그 경로에 쓸 수 있게 한 뒤(sandbox 하네스면 권한 상승 승인이나 사용자의 직접 실행) 같은 응답으로 다시 계획·적용한다";
+const applyFailed = (label: string, code: string, exact: boolean): string => exact
+  ? `적용 실패(${label}: ${code}) — 이번 적용에서 쓴 것을 모두 되돌렸다. ${RETRY_AFTER_FIX}`
+  : `적용 실패(${label}: ${code}) — 이번 적용에서 쓴 것을 되돌렸지만, 이번 실행 전부터 있던 .git 안의 기존 항목(config·hooks 등)을 git init이 바꾼 것은 되돌리지 않았다. ${RETRY_AFTER_FIX}`;
+const asideLeft = (entry: string): string => `적용은 끝났지만 옮겨 둔 옛 자리를 지우지 못했다: ${entry} — 확인 후 직접 지운다`;
 const QUESTION_IDS = ["root", "skill_layout", "docs_root", "doc_folders", "filename_rule", "git_policy",
   "wiki_ingest", "charter", "apply", "initial_commit"] as const;
 
@@ -369,14 +375,18 @@ function copyTree(src: string, dest: string): void {
 
 /**
  * 자체 git 저장소인지: `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리.
+ * 설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정한다.
  * 빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
  */
 function ownGitRepo(root: string): boolean {
-  const st = fs.lstatSync(path.join(root, GIT_DIR), { throwIfNoEntry: false });
+  const st = fs.statSync(path.join(root, GIT_DIR), { throwIfNoEntry: false });
   if (st === undefined) return false;
   if (st.isFile()) return true;
-  return st.isDirectory() && fs.lstatSync(path.join(root, GIT_DIR, GIT_HEAD), { throwIfNoEntry: false }) !== undefined;
+  return st.isDirectory() && fs.statSync(path.join(root, GIT_DIR, GIT_HEAD), { throwIfNoEntry: false }) !== undefined;
 }
+
+/** `.git`이 심볼릭 링크인지(링크 대상에는 git init하지 않는다) */
+const gitLink = (root: string): boolean => fs.lstatSync(path.join(root, GIT_DIR), { throwIfNoEntry: false })?.isSymbolicLink() === true;
 
 /** git 실행 파일을 쓸 수 있는지(`git --version`, 쓰기 없음) */
 function gitRunnable(root: string): boolean {
@@ -623,8 +633,12 @@ function build(rootArg: string, answersFile: string): Built {
   const parents = parentSkills(root, warnings);
   for (const p of parents) warnings.push(`상위 폴더에 같은 이름의 스킬이 있다(이 프로젝트는 쓰지 않는다): ${p}`);
   const hasGit = ownGitRepo(root);
-  const gitInit = ans.root.choice === 1 && !hasGit && !excluded.has("root");
+  const wantsGitInit = ans.root.choice === 1 && !hasGit && !excluded.has("root");
+  // 저장소가 아닌 곳을 가리키는 링크 .git에 git init하면 링크 대상이 바뀌므로 하지 않고 막는다
+  const linkedGit = wantsGitInit && gitLink(root);
+  const gitInit = wantsGitInit && !linkedGit;
   if ((ans.root.choice === 2 || ans.root.choice === 3) && !hasGit) warnings.push("자체 git 저장소가 아니다(git init을 하지 않았다)");
+  if (linkedGit) warnings.push(GIT_LINK);
   const gitMissing = gitInit && !gitRunnable(root);
   if (gitMissing) warnings.push(GIT_UNAVAILABLE);
   if (ans.root.choice === 4) deferred.push({ question: "root", choice: 4, note: ans.root.note! });
@@ -641,7 +655,7 @@ function build(rootArg: string, answersFile: string): Built {
   const blocked: InitPlan["blocked"] = conflicts.some((x) => x.resolution === "abort") ? "abort"
     : missingRoots.length > 0 ? "source-roots"
       : conflicts.some((x) => x.resolution === null) ? "conflicts"
-        : gitMissing ? "git-init"
+        : gitMissing || linkedGit ? "git-init"
           : ans.apply.choice === 3 || ans.apply.choice === 4 ? "apply-choice" : null;
   const ic = ans.initial_commit;
 
@@ -732,42 +746,75 @@ class ApplyJournal {
     if (errors.length > 0) throw new Error(`적용 되돌리기 불완전: ${errors.join("; ")}`, { cause });
   }
 
-  /** 적용이 끝났다: 옮겨 둔 자리를 지운다. */
-  commit(): void {
-    for (const aside of this.#aside) removeEntry(aside);
+  /**
+   * 적용이 끝났다: 옮겨 둔 자리를 모두 지운다. 쓰기는 이미 끝났으므로 지우지 못해도 되돌리지 않고,
+   * 남은 자리를 `경로 (사유)`로 돌려준다.
+   */
+  commit(): string[] {
+    const left: string[] = [];
+    for (const aside of this.#aside) {
+      try {
+        removeEntry(aside);
+      } catch (err) {
+        left.push(`${aside} (${systemErrorCode(err) ?? (err as Error).message})`);
+      }
+    }
+    return left;
   }
 }
 
+/** gitInit 결과: failed=git init 실패(다른 쓰기 없음), exact=되돌리면 .git이 원래대로, partial=기존 .git 안의 변경은 되돌리지 못함 */
+type GitInitResult = "failed" | "exact" | "partial";
+
 /**
- * 적용의 첫 쓰기 `git init -q`. 실패하면 경고를 더하고 false(다른 쓰기는 하지 않는다).
- * 성공하면 이번에 생긴 `.git`(이미 있던 빈 `.git`이면 그 안에 새로 생긴 항목)을 일지에 적는다.
+ * 적용의 첫 쓰기 `git init -q`(계획이 링크 `.git`은 막았으므로 `.git`은 없거나 실제 디렉터리다).
+ * 실패하면 경고를 더하고 "failed"다. 다른 쓰기는 하지 않고, 이번 실행 전에 없던 `.git`이 생겼으면 지운다.
+ * 이번 실행 전부터 있던 `.git`(HEAD 없는)은 손대지 않는다.
+ * 성공하면 되돌리기를 일지에 적는다: 새 `.git`은 통째로, 기존 `.git`은 그 안에 새로 생긴 항목만.
+ * 기존 `.git`이 비어 있지 않았으면 그 안의 기존 항목을 git init이 바꾼 것은 되돌리지 못하므로 "partial"이다.
  */
-function gitInit(root: string, journal: ApplyJournal, warnings: string[]): boolean {
+function gitInit(root: string, journal: ApplyJournal, warnings: string[]): GitInitResult {
   const gitDir = path.join(root, GIT_DIR);
   const st = fs.lstatSync(gitDir, { throwIfNoEntry: false });
   const before = st?.isDirectory() ? new Set(fs.readdirSync(gitDir)) : null;
   const r = spawnSync("git", ["init", "-q"], { cwd: root, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
-  if (r.error !== undefined || r.status !== 0) {
-    warnings.push(r.error !== undefined ? GIT_UNAVAILABLE : gitInitFailed(r.status, r.stderr.trim()));
-    if (st === undefined && present(gitDir)) warnings.push(GIT_LEFTOVER);
-    return false;
+  if (r.error !== undefined) {
+    warnings.push(GIT_UNAVAILABLE);
+    return "failed";
   }
-  if (st === undefined) journal.created(gitDir);
-  else if (before !== null) {
-    for (const name of fs.readdirSync(gitDir)) if (!before.has(name)) journal.created(path.join(gitDir, name));
+  if (r.status !== 0) {
+    warnings.push(gitInitFailed(r.status, r.stderr.trim()));
+    if (st !== undefined) warnings.push(GIT_KEPT);
+    else if (present(gitDir)) {
+      try {
+        removeEntry(gitDir);
+        warnings.push(GIT_REMOVED);
+      } catch (err) {
+        warnings.push(gitLeftover(systemErrorCode(err) ?? (err as Error).message));
+      }
+    }
+    return "failed";
   }
-  return true;
+  if (st === undefined) {
+    journal.created(gitDir);
+    return "exact";
+  }
+  if (before === null) return "partial";
+  for (const name of fs.readdirSync(gitDir)) if (!before.has(name)) journal.created(path.join(gitDir, name));
+  return before.size === 0 ? "exact" : "partial";
 }
 
 /**
- * 계획대로 쓴다. git init이 실패하면 쓰기 0으로 "git-init", 그 뒤 쓰기가 시스템 오류로 실패하면 쓴 것을 모두 되돌리고 "apply-failed".
- * 둘 다 사유를 warnings에 더한다. 시스템 오류가 아닌 실패는 되돌린 뒤 그대로 던진다. 성공하면 null.
+ * 계획대로 쓴다. git init이 실패하면 다른 쓰기 없이 "git-init", 그 뒤 쓰기가 시스템 오류로 실패하면 쓴 것을 되돌리고 "apply-failed".
+ * 둘 다 사유를 warnings에 더한다. 시스템 오류가 아닌 실패는 되돌린 뒤 그대로 던진다.
+ * 성공하면 null이다. 옮겨 둔 옛 자리를 지우지 못했으면 그 경로를 warnings에 더하고 그래도 성공이다.
  */
 function applyPlan(b: Built, opts: InitOptions): "git-init" | "apply-failed" | null {
   const { plan } = b;
   const root = plan.root;
   const journal = new ApplyJournal(root);
-  if (plan.git_init && !gitInit(root, journal, plan.warnings)) return "git-init";
+  const git = plan.git_init ? gitInit(root, journal, plan.warnings) : "exact";
+  if (git === "failed") return "git-init";
   const modes = new Map<LinkItem, "symlink" | "copy">();
   let label = "";
   try {
@@ -817,18 +864,18 @@ function applyPlan(b: Built, opts: InitOptions): "git-init" | "apply-failed" | n
     journal.rollback(err);
     const code = systemErrorCode(err);
     if (code === null) throw err;
-    plan.warnings.push(applyFailed(label, code));
+    plan.warnings.push(applyFailed(label, code, git === "exact"));
     return "apply-failed";
   }
-  journal.commit();
+  for (const entry of journal.commit()) plan.warnings.push(asideLeft(entry));
   for (const [l, mode] of modes) l.mode = mode;
   return null;
 }
 
 /**
  * 응답 파일로 초기화 계획을 세우고, opts.apply이고 막힘(blocked)이 없으면 적용한다.
- * 막힘이 있으면 아무것도 쓰지 않고 계획만 돌려준다(applied=false). 적용 중 git init이 실패하면 blocked="git-init"(쓰기 0),
- * 다른 쓰기가 실패하면 쓴 것을 모두 되돌리고 blocked="apply-failed"다. CLI는 --apply인데 막히면 exit 1.
+ * 막힘이 있으면 아무것도 쓰지 않고 계획만 돌려준다(applied=false). 적용 중 git init이 실패하면 blocked="git-init"(다른 쓰기 없음),
+ * 다른 쓰기가 시스템 오류로 실패하면 쓴 것을 되돌리고 blocked="apply-failed"다. CLI는 --apply인데 막히면 exit 1.
  */
 export function initFromAnswers(root: string, answersFile: string, opts: InitOptions): InitPlan {
   const built = build(root, answersFile);
