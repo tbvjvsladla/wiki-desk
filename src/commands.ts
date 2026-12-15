@@ -186,9 +186,13 @@ function userEdited(w: Wiki, receipt: Receipt, rel: string): boolean {
 // ───────────────────────── init ─────────────────────────
 
 export function initWiki(root: string, contractFile: string, opts: { apply: boolean; now: string }) {
+  return initWikiBytes(root, fs.readFileSync(contractFile), contractFile, opts);
+}
+
+/** 계약 바이트로 위키를 만든다. label은 JSON 오류 메시지에 붙일 출처(파일 경로 등). 계약 바이트는 그대로 contract.json이 된다. */
+export function initWikiBytes(root: string, raw: Buffer, label: string, opts: { apply: boolean; now: string }) {
   const r = canonicalRoot(root);
-  const raw = fs.readFileSync(contractFile);
-  const contract = validateContract(parseJsonAt(raw.toString("utf8"), contractFile));
+  const contract = validateContract(parseJsonAt(raw.toString("utf8"), label));
   const present = WIKI_DIRS.filter((d) => exists(r, d));
   if (present.length > 0) throw new Error(`위키가 이미 존재한다(덮어쓰기 없음): ${present.join(", ")}`);
   const w: Wiki = { root: r, contract, wikiDir: contract.wiki_dir };

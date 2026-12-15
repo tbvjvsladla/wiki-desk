@@ -30,7 +30,8 @@ const SECRET_SUFFIXES = new Set([".pem", ".key", ".p12", ".pfx", ".keystore"]);
 const ENV_FILE = ".env";
 const GIT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
-const REQUIRED = ["schema_version", "project_name", "wiki_dir", "source_roots", "excluded_roots",
+/** 계약 필수 키(직렬화 순서이기도 하다 — init이 합성한 계약이 이 순서로 쓰인다) */
+export const REQUIRED = ["schema_version", "project_name", "wiki_dir", "source_roots", "excluded_roots",
   "source_suffixes", "authority_rules", "fallback", "copy_policy", "frontmatter_aliases",
   "filename_pattern", "layout", "search"] as const;
 const FIELD_BOOST_KEYS = ["title", "heading", "meta", "body"] as const;

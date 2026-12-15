@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="q-title q-desc" font-family="Pretendard, sans-serif" fill="#141413">
+  <title id="q-title">초기화 질문 ①→⑨→끝과 1번 추천</title>
+  <desc id="q-desc">초기화 질문은 ① 프로젝트 루트, ② 스킬 배치, ③ 문서 루트, ④ 하위 폴더, ⑤ 파일명 규칙, ⑥ docs·위키 git, ⑦ 위키 입고·권위, ⑧ 헌장, ⑨ 적용, 끝 초기 커밋 순서로 묻는다. 질문마다 1 추천, 2 축소·간소판, 3 최소 적용 또는 나중에, 4 직접 입력의 네 선택지를 보인다. 표는 질문마다 1번 추천의 요지를 적는다. ③에서 3을 고르면 ④·⑤·⑦은 묻지 않고 3으로 둔다.</desc>
+  <defs>
+    <marker id="q-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 Z" fill="#1B365D"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="720" fill="#f5f4ed"/>
+  <text x="40" y="50" font-size="28" font-weight="700" fill="#1B365D">초기화 질문 ①→⑨→끝과 1번 추천</text>
+  <text x="40" y="82" font-size="18" fill="#504e49">순서는 고정, 질문마다 네 선택지를 모두 보이고, 고르지 않은 항목은 만들지 않습니다</text>
+  <rect x="40" y="104" width="270" height="40" rx="6" fill="#faf9f5" stroke="#e8e6dc" stroke-width="1.5"/>
+  <text x="56" y="130" font-size="18" font-weight="700" fill="#1B365D">1</text>
+  <text x="80" y="130" font-size="16" fill="#141413">추천(Recommended)</text>
+  <rect x="323" y="104" width="270" height="40" rx="6" fill="#faf9f5" stroke="#e8e6dc" stroke-width="1.5"/>
+  <text x="339" y="130" font-size="18" font-weight="700" fill="#1B365D">2</text>
+  <text x="363" y="130" font-size="16" fill="#141413">1번의 축소·간소판</text>
+  <rect x="606" y="104" width="270" height="40" rx="6" fill="#faf9f5" stroke="#e8e6dc" stroke-width="1.5"/>
+  <text x="622" y="130" font-size="18" font-weight="700" fill="#1B365D">3</text>
+  <text x="646" y="130" font-size="16" fill="#141413">최소 적용 또는 나중에</text>
+  <rect x="889" y="104" width="270" height="40" rx="6" fill="#faf9f5" stroke="#e8e6dc" stroke-width="1.5"/>
+  <text x="905" y="130" font-size="18" font-weight="700" fill="#1B365D">4</text>
+  <text x="929" y="130" font-size="16" fill="#141413">직접 입력</text>
+  <text x="40" y="182" font-size="16" font-weight="700" fill="#504e49">순서</text>
+  <text x="100" y="182" font-size="16" font-weight="700" fill="#504e49">질문 · 응답 id</text>
+  <text x="430" y="182" font-size="16" font-weight="700" fill="#504e49">1번 추천의 요지</text>
+  <line x1="40" y1="194" x2="1160" y2="194" stroke="#504e49" stroke-width="1.5"/>
+  <text x="48" y="224" font-size="18" font-weight="700" fill="#1B365D">①</text>
+  <text x="100" y="224" font-size="17" font-weight="700" fill="#141413">프로젝트 루트</text>
+  <text x="250" y="224" font-size="16" fill="#6b6a64">root</text>
+  <text x="430" y="224" font-size="16" fill="#141413">현재 폴더를 루트로. 자체 git 저장소가 아니면 로컬 git init, 상위 동명 스킬 보고</text>
+  <line x1="40" y1="240" x2="1160" y2="240" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="270" font-size="18" font-weight="700" fill="#1B365D">②</text>
+  <text x="100" y="270" font-size="17" font-weight="700" fill="#141413">스킬 배치</text>
+  <text x="250" y="270" font-size="16" fill="#6b6a64">skill_layout</text>
+  <text x="430" y="270" font-size="16" fill="#141413">정본 skills/wiki-desk/ + .claude·.agents 링크(Claude Code·Codex·agy)</text>
+  <line x1="40" y1="286" x2="1160" y2="286" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="316" font-size="18" font-weight="700" fill="#1B365D">③</text>
+  <text x="100" y="316" font-size="17" font-weight="700" fill="#141413">문서 루트</text>
+  <text x="250" y="316" font-size="16" fill="#6b6a64">docs_root</text>
+  <text x="430" y="316" font-size="16" fill="#141413">docs/ 새로 생성</text>
+  <line x1="40" y1="332" x2="1160" y2="332" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="362" font-size="18" font-weight="700" fill="#1B365D">④*</text>
+  <text x="100" y="362" font-size="17" font-weight="700" fill="#141413">하위 폴더</text>
+  <text x="250" y="362" font-size="16" fill="#6b6a64">doc_folders</text>
+  <text x="430" y="362" font-size="16" fill="#141413">7개(interview·plan·devlog·checklist·report·request·response) + 각 example.md</text>
+  <line x1="40" y1="378" x2="1160" y2="378" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="408" font-size="18" font-weight="700" fill="#1B365D">⑤*</text>
+  <text x="100" y="408" font-size="17" font-weight="700" fill="#141413">파일명 규칙</text>
+  <text x="250" y="408" font-size="16" fill="#6b6a64">filename_rule</text>
+  <text x="430" y="408" font-size="16" fill="#141413">&lt;접두&gt;_&lt;YYMMDDHH&gt;_&lt;한글제목&gt;.md, 같은 HH면 _&lt;MM_SS&gt;_ 추가</text>
+  <line x1="40" y1="424" x2="1160" y2="424" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="454" font-size="18" font-weight="700" fill="#1B365D">⑥</text>
+  <text x="100" y="454" font-size="17" font-weight="700" fill="#141413">docs·위키 git</text>
+  <text x="250" y="454" font-size="16" fill="#6b6a64">git_policy</text>
+  <text x="430" y="454" font-size="16" fill="#141413">example.md·헌장·스킬만 추적, 발행 문서와 __llm-wiki/ 비추적</text>
+  <line x1="40" y1="470" x2="1160" y2="470" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="500" font-size="18" font-weight="700" fill="#1B365D">⑦*</text>
+  <text x="100" y="500" font-size="17" font-weight="700" fill="#141413">위키 입고·권위</text>
+  <text x="250" y="500" font-size="16" fill="#6b6a64">wiki_ingest</text>
+  <text x="430" y="500" font-size="16" fill="#141413">작업 절차 4개 입고: devlog 100 &gt; checklist 85 &gt; plan 55 &gt; interview 45</text>
+  <line x1="40" y1="516" x2="1160" y2="516" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="546" font-size="18" font-weight="700" fill="#1B365D">⑧</text>
+  <text x="100" y="546" font-size="17" font-weight="700" fill="#141413">헌장</text>
+  <text x="250" y="546" font-size="16" fill="#6b6a64">charter</text>
+  <text x="430" y="546" font-size="16" fill="#141413">rules/workflow.md·rules/docs.md + AGENTS.md + CLAUDE.md=@AGENTS.md</text>
+  <line x1="40" y1="562" x2="1160" y2="562" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="592" font-size="18" font-weight="700" fill="#1B365D">⑨</text>
+  <text x="100" y="592" font-size="17" font-weight="700" fill="#141413">적용</text>
+  <text x="250" y="592" font-size="16" fill="#6b6a64">apply</text>
+  <text x="430" y="592" font-size="16" fill="#141413">계획을 보여 준 뒤 그대로 적용</text>
+  <line x1="40" y1="608" x2="1160" y2="608" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="48" y="638" font-size="18" font-weight="700" fill="#1B365D">끝</text>
+  <text x="100" y="638" font-size="17" font-weight="700" fill="#141413">초기 커밋</text>
+  <text x="250" y="638" font-size="16" fill="#6b6a64">initial_commit</text>
+  <text x="430" y="638" font-size="16" fill="#141413">에이전트가 확인 후 초기 커밋(CLI는 커밋하지 않음)</text>
+  <line x1="40" y1="654" x2="1160" y2="654" stroke="#e8e6dc" stroke-width="1"/>
+  <text x="40" y="688" font-size="16" fill="#504e49">* ③에서 3(나중에)을 고르면 ④·⑤·⑦은 묻지 않고 3으로 둡니다. 문구의 정본은 assets/init/questions.json입니다.</text>
+</svg>

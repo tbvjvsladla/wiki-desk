@@ -1,9 +1,9 @@
 ---
 name: wiki-desk
-description: "Use when querying or indexing this project's own documents. 위키 조회, 근거 문서 찾아줘, 이전에 뭐 했는지, 결정·승인·결과 원문 위치 확인, 문서 입고(작업 기록 발행 시)에 사용한다. Searches a branch-local OKF 0.2 pointer library (__llm-wiki) and returns evidence spans as path:start-end."
+description: "Use when querying or indexing this project's own documents. 위키 조회, 근거 문서 찾아줘, 이전에 뭐 했는지, 결정·승인·결과 원문 위치 확인, 문서 입고(작업 기록 발행 시), wiki-desk 초기화·프로젝트 준비(추천안 질문 → 응답 파일 → init --answers)에 사용한다. Searches a branch-local OKF 0.2 pointer library (__llm-wiki) and returns evidence spans as path:start-end."
 license: MIT
 metadata:
-  version: "3.3.17"
+  version: "3.4.0"
   runtime: "Node.js 24+ (runs .ts directly, zero runtime dependencies). Tests: node --test."
   lineage: "TypeScript redesign of wiki-desk 1.1.0 (Python)"
   knowledge-format: "OKF 0.2"
@@ -20,12 +20,14 @@ metadata:
 - 계약의 `respect_gitignore: true`는 실제 Git ignore 규칙을 조회·입고 범위에 적용한다. 이 옵션은 Git 작업트리·Git 실행 파일이 필요하며 오류 시 제외 정책을 우회하지 않는다. 부재·false는 기존 범위를 유지한다.
 
 ## 명령 (프로젝트 루트에서)
-`<skill-dir>`는 이 SKILL.md가 있는 폴더의 프로젝트 루트 상대 경로다. 자기 호스트 경로로 바꿔 실행한다.
+`<skill-dir>`는 이 SKILL.md가 있는 폴더의 프로젝트 루트 상대 경로다. 정본 `skills/wiki-desk`를 권한다. 하네스별 스킬 폴더는 정본을 가리키는 링크라 그 경로로 실행해도 같다.
 
-| 호스트 | `<skill-dir>` | 명시 호출 |
+| 하네스 | 스킬 폴더 | 명시 호출 |
 |---|---|---|
-| Claude Code | `.claude/skills/wiki-desk` | 스킬 이름 `wiki-desk` |
-| Codex | `.agents/skills/wiki-desk` | `$wiki-desk` |
+| (정본) | `skills/wiki-desk` | — |
+| Claude Code | `.claude/skills/wiki-desk`(링크) | `/wiki-desk` |
+| Codex | `.agents/skills/wiki-desk`(링크) | `$wiki-desk` |
+| agy | `.agents/skills/wiki-desk`(Codex와 같은 링크) | `/wiki-desk` |
 
 명령은 한 줄에 하나씩 그대로 실행한다(셸 변수·`cd … &&`로 묶지 않는다 — 호스트의 명령 허용 규칙에 걸릴 수 있다). 프로젝트 루트가 아닌 곳에서 실행하거나 호스트별 권한·설치·인식 확인이 필요하면 [호스트별 안내](references/hosts.md).
 ```bash
@@ -41,6 +43,13 @@ node <skill-dir>/src/cli.ts sync --apply   # 계획 적용(카드 생성·갱신
 `query`는 색인 가능한 토큰이 하나도 없으면(1글자 영숫자·기호만) 거부하고, 출력에 `query_tokens`·`unmatched_tokens`·`stale`·`missing_cards`·`invalid_cards`를 함께 준다. `--limit`로 계약의 `result_limit`보다 많이 받을 수 있다.
 `--with-text`를 주면 각 `spans[]`에 그 구간 원문 `text`가 붙는다(구간 길이는 계약의 `span_max_lines`, 개수는 `spans_per_result`·`result_limit`로 제한). 위키의 `glossary.json`(init이 기본 생성)으로 같은 개념의 다른 표기를 자동 확장하고 붙인 표기를 `expanded_terms`로 보고한다(형식은 [OKF 읽기와 카드 형식](references/okf.md)).
 더 읽을 곳 안내: 결과마다 `lines_total`(문서 총 줄 수)·`match_lines`(구간 밖에서 질의어가 나온 줄의 ref `path:N-N` — 그대로 `read`·인용), 구간마다 `section`(소속 절의 제목·시작·끝 줄). 응답 최상위 `related[]`는 상위 결과와 이어진 다른 문서다 — `reason`이 `later_same_identifier`(결과 구간의 식별자를 다룬 **더 늦은 날짜** 문서, `shared`에 공유 식별자)·`refers_to`·`referred_by`(명시 참조)·`same_cycle`(같은 사이클 ID). `related`는 순위와 무관한 안내 칸이다.
+
+## 초기화 (처음 한 번)
+사용자가 wiki-desk 초기화나 프로젝트 준비를 요청하면 [초기화 안내](references/init.md)의 질문을 ①→⑨→끝 순서로 보이고 답을 응답 파일에 적는다. 추천안은 초기화 때 추천하며 강제하지 않는다. 계획을 보여 준 뒤 사용자가 고른 대로만 적용한다. CLI는 커밋하지 않는다.
+```bash
+node <skill-dir>/src/cli.ts init --answers <응답 파일>            # 계획(쓰기 0)
+node <skill-dir>/src/cli.ts init --answers <응답 파일> --apply    # 응답대로 문서 폴더·헌장·.gitignore·링크·위키 생성
+```
 
 ## 질의 루프 (권장)
 1. 질문을 핵심어로 바꾸고, **동의어·한영 변형을 `--terms`로 여러 개** 넘긴다(예: "임베딩 차원" / "embedding dimension" / "output_dimensionality"). **`--with-text --limit 5`를 붙여** 상위 결과의 구간 원문을 한 번에 받는다(결과 수를 줄이지 않으면 출력이 길어져 도구가 결과를 파일로 빼고, 그 파일을 다시 읽느라 왕복이 늘어난다). 비교·두 대상 질문은 **대상마다 따로** 질의한다.
@@ -67,7 +76,7 @@ node <skill-dir>/src/cli.ts sync --apply   # 계획 적용(카드 생성·갱신
 - 그 밖에 사람이 고친 카드(본문·카드 키 변경)·`index.md`·`log.md`(receipt 해시와 다름)는 `sync`가 덮어쓰지 않고 `protected`로 보고한다. 원문이 바뀌어도 stale로 남으므로, 수정분을 옮겨 둔 뒤 카드를 지우고 `sync --apply`하면 다시 생성된다.
 
 ## 참고
-- [호스트별 안내(Claude Code·Codex)](references/hosts.md) · [설치·초기화·제거](references/installation.md) · [업그레이드(버전 패치)](references/upgrade.md) · [유지보수](references/maintenance.md)
+- [호스트별 안내(Claude Code·Codex·agy)](references/hosts.md) · [초기화(추천안 질문)](references/init.md) · [설치·초기화·제거](references/installation.md) · [업그레이드(버전 패치)](references/upgrade.md) · [유지보수](references/maintenance.md)
 - [OKF 읽기와 카드 형식](references/okf.md) · [권위와 검토 경계](references/authority.md)
-- [선택형 운영 권고](references/recommendations.md) — 문서 역할·헌장 연계·검증 효율 제안. **설치·질의에는 필요 없고**, 사용자가 채택을 요청하지 않았으면 적용하지 않는다(헌장·폴더를 고치지 않는다). 헌장 항목 예시는 [charter.md](references/charter.md).
+- [헌장에 옮겨 적을 항목](references/charter.md) — 초기화 ⑧을 쓰지 않았거나 이미 헌장이 있는 프로젝트가 항목 단위로 옮길 때. 사용자가 요청하지 않았으면 헌장을 고치지 않는다.
 - 결과 보고 시 지식 회수·카드 갱신·형식 적합성·의미상 판단을 구분한다. 부분 성공을 전체 완료로 평탄화하지 않는다.

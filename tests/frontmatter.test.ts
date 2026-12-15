@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { bodyText, emitYaml, locate, parseYaml, splitFrontmatter, tryParseYaml, resolvePlain } from "../src/frontmatter.ts";
 import type { Frontmatter } from "../src/types.ts";
 
@@ -323,8 +323,9 @@ test("emitYaml: 모호한 문자열은 따옴표 — 자체 파서 왕복", () =
   assert.equal(emitYaml({ a: "plain", b: "007_agent는" }), "a: plain\nb: \"007_agent는\"\n");
 });
 
-// python3·PyYAML 필요 — 부재 시 실패로 남긴다(면제 아님)
-test("emitYaml: PyYAML safe_load로 읽어도 키·값이 문자열로 남는다", () => {
+// python3·PyYAML은 필수 의존성이 아니다 — 둘 다 있을 때만 확인하고 없으면 skip
+const HAS_PYYAML = spawnSync("python3", ["-c", "import yaml"]).status === 0;
+test("emitYaml: PyYAML safe_load로 읽어도 키·값이 문자열로 남는다", { skip: !HAS_PYYAML && "python3 또는 PyYAML 없음" }, () => {
   const obj = Object.fromEntries(AMBIGUOUS.map((s) => [s, s]));
   const script = [
     "import sys, json, yaml",

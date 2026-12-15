@@ -3,14 +3,26 @@
 ## 전제
 - Node.js 24 이상. `.ts`를 빌드 없이 직접 실행한다. 런타임 npm 의존성은 없다. `respect_gitignore: true` 계약은 Git 실행 파일과 Git 작업트리도 필요하다. 없으면 차단 사유를 보고하고 자동 설치하지 않는다.
 - 스킬은 **폴더 전체**가 한 단위다. `SKILL.md`만 복사하는 것은 설치가 아니다.
-- 스킬 폴더(`<skill-dir>`)는 호스트마다 위치가 다르다(Claude Code `.claude/skills/wiki-desk/`, Codex `.agents/skills/wiki-desk/`). 설치 블록·권한·인식 확인은 [hosts.md](hosts.md). 다른 호스트 경로·전역/profile 설정은 건드리지 않는다.
+- 스킬은 정본 `skills/wiki-desk/` 하나에 두고, 하네스별 스킬 폴더(Claude Code `.claude/skills/wiki-desk/`, Codex·agy `.agents/skills/wiki-desk/`)는 정본을 가리키는 링크로 둔다. 링크를 만들 수 없을 때만 같은 버전 사본을 둔다. 설치 블록·권한·인식 확인은 [hosts.md](hosts.md). 쓰지 않는 하네스의 경로·전역/profile 설정은 건드리지 않는다.
 
 ## 스킬 설치(코드)
-1. 배포 태그 커밋을 `git archive <태그> | tar -x -C <skill-dir>/`로 푼다([hosts.md](hosts.md)의 호스트별 블록). 기존 동명 스킬이 있으면 덮어쓰지 않고 멈춘 뒤 [upgrade.md](upgrade.md)로 차이를 먼저 검토한다.
+1. 배포 태그 커밋을 `git archive <태그> | tar -x -C skills/wiki-desk/`로 풀고 쓰는 하네스의 링크를 만든다([hosts.md](hosts.md)의 설치 블록). 정본이나 링크 자리에 기존 스킬이 있으면 덮어쓰지 않고 멈춘 뒤 [upgrade.md](upgrade.md)로 차이를 먼저 검토한다. 블록은 쓰기 전에 자체 git 루트 여부와 상위 경로의 같은 이름 스킬을 출력하고, 자체 git 루트가 아니면 첫 하네스 세션 전에 로컬 `git init`을 추천만 한다(실행은 사용자 선택).
 2. 설치본에서 `node scripts/package-manifest.ts --check`(파일 집합·sha256)와 `node --test`(결정론 회귀·위생·manifest 게이트 포함)를 확인한다.
-3. 설치는 스킬 폴더만 만든다. `docs/`·헌장·`AGENTS.md`·`CLAUDE.md`·hook·전역 설정은 만들지 않는다. 커밋·다른 브랜치 반영은 프로젝트 규칙을 따른다.
+3. 설치는 정본과 링크만 만든다. `docs/`·헌장·`AGENTS.md`·`CLAUDE.md`·`.gitignore`·위키는 아래 초기화가 사용자의 답대로 만든다. 설치 블록은 `git init`을 실행하지 않는다 — 설치 뒤 사용자가 고르면 실행하거나 초기화 ①에서 한다. hook·전역 설정은 어느 쪽도 만들지 않는다. 커밋·다른 브랜치 반영은 프로젝트 규칙을 따른다.
 
-## 위키 초기화(브랜치별)
+## 프로젝트 초기화(추천안)
+설치 뒤 사용자에게 초기화를 제안한다(강제하지 않는다). 질문 문구·응답 파일·충돌 처리는 [init.md](init.md)를 따른다.
+
+| 명령 | 쓰기 |
+|---|---|
+| `node <skill-dir>/src/cli.ts init --answers <응답 파일>` | 없음 — 계획 JSON 출력 |
+| 위 명령 + `--apply` | 응답대로 정본·링크·문서 루트·`example.md`·헌장·`.gitignore` 블록·위키·`git init` 생성 |
+| `--apply`인데 계획의 `blocked`가 `null`이 아님(미정 충돌·중단·적용 보류·위키 원문 루트 없음) | 없음 — JSON을 낸 뒤 exit 1 |
+
+- 헌장·문서 폴더는 초기화 ④·⑧에서 추천하며 강제하지 않는다. 사용자가 고르지 않은 항목은 만들지 않는다. 이미 헌장이 있는 프로젝트가 항목 단위로 옮겨 적을 내용은 [charter.md](charter.md).
+- `--answers`와 `--contract`는 함께 쓸 수 없다.
+
+## 위키만 초기화(계약 직접 지정)
 | 명령 | 쓰기 |
 |---|---|
 | `node <skill-dir>/src/cli.ts init --contract <합의 계약 파일>` | 없음 — 생성 계획 출력 |
@@ -23,7 +35,6 @@
 - 적용 후 `status`·`check`·원문 불변(`git diff --diff-filter=MD -- <source_roots>` 공집합)을 확인한다.
 
 - `--contract`의 상대경로는 명령을 실행한 디렉터리 기준이다. 다른 위치에서 실행할 때는 [hosts.md](hosts.md#다른-디렉터리에서-실행할-때).
-- 헌장(작업 절차·문서 규칙) 연계는 **선택**이다 — [recommendations.md](recommendations.md) REC-02, 항목 예시는 [charter.md](charter.md). 사용자가 요청하지 않았으면 헌장을 고치지 않는다.
 
 ## 업그레이드
 이미 설치된 스킬을 새 버전으로 바꾸는 절차와 버전별 도서관 조치는 [upgrade.md](upgrade.md)를 따른다.
@@ -34,7 +45,7 @@
 | `… remove` | 계획만 |
 | `… remove --apply` | receipt에 기록되고 **변경되지 않은** wiki-desk 생성물(카드·보존 카드·`index.md`·`log.md`·`.gitignore`)과 색인 캐시를 제거. `contract.json`·`receipt.json`(사람 키만 더한 카드의 소유 기록만 남음)·사용자가 수정하거나 추가한 파일·원문은 보존. receipt가 없거나 위키 밖 경로를 담고 있으면 거부 |
 
-거부되면 차이를 보고하고 파일을 보존한다. 원문은 어떤 제거 모드에서도 대상이 아니다.
+거부되면 차이를 보고하고 파일을 보존한다. 원문은 어떤 제거 모드에서도 대상이 아니다. `remove`는 위키 생성물만 다룬다. 초기화가 만든 `docs/`·헌장·`.gitignore` 블록·링크·정본은 대상이 아니며, 되돌리려면 git으로 되돌린다.
 
 remove 뒤 `sync --apply`를 실행하면 위키가 다시 채워진다(`index.md`·`log.md`·`.gitignore` 재생성. 사람 키만 더한 카드는 원문 변경 시 갱신, 그 밖의 사람 수정 카드는 `protected`). 위키를 완전히 없애려면 남은 `contract.json`·`receipt.json`·사람 파일을 확인한 뒤 직접 지운다.
 

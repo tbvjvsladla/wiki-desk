@@ -7,7 +7,7 @@
     "node_modules",
     ".cache"
   ],
-  "file_count": 59,
+  "file_count": 85,
   "files": [
     {
       "path": ".gitattributes",
@@ -29,15 +29,15 @@
     },
     {
       "path": "README.md",
-      "bytes": 22175,
+      "bytes": 30986,
       "mode": "0644",
-      "sha256": "144b7ad9b1fa5fdc9e6ab0cc12ea89357be3fd4b29aeb52a97696b1afb0570d4"
+      "sha256": "10bade715f134ab00aaec76a9206725a0d2e3c0bcc398e3eb181ea51e0afd67e"
     },
     {
       "path": "SKILL.md",
-      "bytes": 10431,
+      "bytes": 11337,
       "mode": "0644",
-      "sha256": "a7b6b3f2465b31051cca6f02a9dfd52d90f4bfac62bd7cfe110c2ef5b9f5fcaa"
+      "sha256": "c35051c08e26e080f06a9fa7087298d947fc0ac1e40c7fbd340fe62b1ec063b9"
     },
     {
       "path": "assets/glossary.example.json",
@@ -46,16 +46,154 @@
       "sha256": "e5476b5cf1b0827e84377c8078a40f08b92e62ffb482644eab0cd93ba42707f3"
     },
     {
+      "path": "assets/init-questions.svg",
+      "bytes": 7604,
+      "mode": "0644",
+      "sha256": "82aa5da36afd47853a43a0914e389fae48bc31f32c3d1c596fa073799ba6f98f"
+    },
+    {
+      "path": "assets/init/answers.schema.json",
+      "bytes": 7572,
+      "mode": "0644",
+      "sha256": "6b913237da91b6370df759804ec0d6ff6d58a7e0c12cbda9f2dd465ee646c93b"
+    },
+    {
+      "path": "assets/init/questions.json",
+      "bytes": 14767,
+      "mode": "0644",
+      "sha256": "e3b9a71175d77d7ee42dd1b98507a4e9da842acd8dd2728277ecb399356cfbc1"
+    },
+    {
+      "path": "assets/init/recommended.answers.json",
+      "bytes": 391,
+      "mode": "0644",
+      "sha256": "2631e220b90e0c1d67e68859c8399d747c9bae3afcd2a547a252c308957ba4f1"
+    },
+    {
+      "path": "assets/init/templates/AGENTS.block.md",
+      "bytes": 405,
+      "mode": "0644",
+      "sha256": "d7b9a97f9dfeb86f783c7a70aa68dbf0f52917b859aad2c3ea92a6140db5e068"
+    },
+    {
+      "path": "assets/init/templates/AGENTS.md",
+      "bytes": 1179,
+      "mode": "0644",
+      "sha256": "4e363fbb87949e703ba855c4dccfd0e5f591dd5f858fcde0600dd1ee299cf5eb"
+    },
+    {
+      "path": "assets/init/templates/CLAUDE.md",
+      "bytes": 11,
+      "mode": "0644",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    {
+      "path": "assets/init/templates/contract.base.json",
+      "bytes": 709,
+      "mode": "0644",
+      "sha256": "122f848fe3a39695fccca3dbdad99449611b87b6ccd3d9083c6b36ed1bf13996"
+    },
+    {
+      "path": "assets/init/templates/docs/_custom/example.md",
+      "bytes": 119,
+      "mode": "0644",
+      "sha256": "6762b141a2bb163af121895b948181c54afa95fcc81126b8d8a9428b8b9809cb"
+    },
+    {
+      "path": "assets/init/templates/docs/checklist/example.md",
+      "bytes": 151,
+      "mode": "0644",
+      "sha256": "e307169fdacb9d8114909f2244022414cd747be40e785062bcf5fe80262b0972"
+    },
+    {
+      "path": "assets/init/templates/docs/devlog/example.md",
+      "bytes": 225,
+      "mode": "0644",
+      "sha256": "321c1f8ac449a5524fdda77e400e68b939f65417fc6f9eeda5306cfe802c92a4"
+    },
+    {
+      "path": "assets/init/templates/docs/interview/example.md",
+      "bytes": 274,
+      "mode": "0644",
+      "sha256": "95817461206ee9e822dd8a2685e590d72dad126a20a9969263cd0dd8cf9505fd"
+    },
+    {
+      "path": "assets/init/templates/docs/plan/example.md",
+      "bytes": 246,
+      "mode": "0644",
+      "sha256": "fc7bc8aad1bd36c0f9f2ae50008a4ec7810aa08c2360aeca6842d75b4c681da9"
+    },
+    {
+      "path": "assets/init/templates/docs/report/example.md",
+      "bytes": 198,
+      "mode": "0644",
+      "sha256": "d107fa9c2e91c9c3298c4b3c6b7e9779e84b6567268c641243f7f5f2c4741c44"
+    },
+    {
+      "path": "assets/init/templates/docs/request/example.md",
+      "bytes": 220,
+      "mode": "0644",
+      "sha256": "4a1cfff303891b9234ea8ebf10b07828c5ac47eb67ddd3af28a3c0ee6f0e8e92"
+    },
+    {
+      "path": "assets/init/templates/docs/response/example.md",
+      "bytes": 216,
+      "mode": "0644",
+      "sha256": "6830acdc5aed7f281a4407a5ded7c18388047c776dba86083f07965e8de2599e"
+    },
+    {
+      "path": "assets/init/templates/fragments/exchange-section.md",
+      "bytes": 604,
+      "mode": "0644",
+      "sha256": "ad826e9e2eebfbbf21cc2b0a93f9c05c275757ba1d9531d6e66a1d52c8e884a9"
+    },
+    {
+      "path": "assets/init/templates/gitignore/cache-only.gitignore",
+      "bytes": 55,
+      "mode": "0644",
+      "sha256": "dfad787df78192c84932ac7a08cb49875e9b54c24c0497cd2a37154b0ed55042"
+    },
+    {
+      "path": "assets/init/templates/gitignore/recommended.gitignore",
+      "bytes": 94,
+      "mode": "0644",
+      "sha256": "693c5939a947a70309051382b9ed775e7934d870cfecc431b5f0d37d84b19fce"
+    },
+    {
+      "path": "assets/init/templates/rules/docs.md",
+      "bytes": 1596,
+      "mode": "0644",
+      "sha256": "240e65b15cb76c7ccf7b2f8571551b259fd4763d5827d80f63a7a7a6257b4cfb"
+    },
+    {
+      "path": "assets/init/templates/rules/workflow.md",
+      "bytes": 2252,
+      "mode": "0644",
+      "sha256": "fadb3a4afcc2304a9300d148734f2d1ccca443db1e4b47d1a665907eb33ac441"
+    },
+    {
+      "path": "assets/install-init-flow.svg",
+      "bytes": 8570,
+      "mode": "0644",
+      "sha256": "6a9eed8f0e34638946c66259cd40a17775bf6d25c3c6ffce711e6cc319fd6680"
+    },
+    {
       "path": "assets/project-contract.example.json",
       "bytes": 1403,
       "mode": "0644",
       "sha256": "ed780d08682eda47e5125f0b364f1273798ddc11eb0ce3baa277324054ba8b27"
     },
     {
-      "path": "package.json",
-      "bytes": 395,
+      "path": "assets/project-layout.svg",
+      "bytes": 8528,
       "mode": "0644",
-      "sha256": "6ae99e366cfb9951ba5e93bcf31caf31d86976ad1adeaedd590114d747efe8fc"
+      "sha256": "8c3a4a4f76a2f60f706691a312171a4579bc5c12f18f8ca27e9a034fbb29e215"
+    },
+    {
+      "path": "package.json",
+      "bytes": 394,
+      "mode": "0644",
+      "sha256": "b610e3d310d52f68021dd5b4b9b871bc2aa19c322221b74951daf5d8fe45d547"
     },
     {
       "path": "references/authority.md",
@@ -65,21 +203,27 @@
     },
     {
       "path": "references/charter.md",
-      "bytes": 3913,
+      "bytes": 4222,
       "mode": "0644",
-      "sha256": "a16bf117a1cc734d92d96ca24a557932019660778815ee9031b12e0dec54e8b1"
+      "sha256": "56061d86c1612c4bc5c13cdd37a01fe4906899cc13ad689e77fc08209a31ac99"
     },
     {
       "path": "references/hosts.md",
-      "bytes": 7306,
+      "bytes": 13630,
       "mode": "0644",
-      "sha256": "ff60090c193195408351db2de7fb3741adee5e6550fa69faf0366bf9740f8283"
+      "sha256": "1b2ced22c3533c15be0666a108fb5c6b47740a8571986d7706826597e51b704e"
+    },
+    {
+      "path": "references/init.md",
+      "bytes": 18153,
+      "mode": "0644",
+      "sha256": "40eb6385bc740482b9db6ab393322944b8349d34942da70771bd425c0e4592d0"
     },
     {
       "path": "references/installation.md",
-      "bytes": 3814,
+      "bytes": 5381,
       "mode": "0644",
-      "sha256": "f0ea5ac9156c10d57b9d7b0e97784f42957af785a7b1ec62478f3ff115e8c3fc"
+      "sha256": "e82604f5c623fd7b6c2f3346d266d3a58bdca0d49c66751f243b25643f6449a0"
     },
     {
       "path": "references/maintenance.md",
@@ -89,21 +233,15 @@
     },
     {
       "path": "references/okf.md",
-      "bytes": 5730,
+      "bytes": 5840,
       "mode": "0644",
-      "sha256": "fe9aa21cab6be49eaf36a69f03a83fa3621934aecfcf20d254a7174ef632772c"
-    },
-    {
-      "path": "references/recommendations.md",
-      "bytes": 7202,
-      "mode": "0644",
-      "sha256": "d177e54a3836c68ad75f3a3c7313081ed0a7729223882a4ab85433b7615b41d5"
+      "sha256": "392fc41db3e684e8b50113427aa09210dce6fe35eb5d3ce39f02e91199a71f30"
     },
     {
       "path": "references/upgrade.md",
-      "bytes": 6666,
+      "bytes": 7837,
       "mode": "0644",
-      "sha256": "6c183912411b775959a7f94da005beff0db28a159300d724550fce3c607e898b"
+      "sha256": "f827d4717aa8141c8af6b2f9cabd0750d9e180468350d45a9cf539da3a309f95"
     },
     {
       "path": "scripts/package-manifest.ts",
@@ -119,21 +257,21 @@
     },
     {
       "path": "src/cli.ts",
-      "bytes": 3056,
+      "bytes": 3762,
       "mode": "0644",
-      "sha256": "07e626ef70b0cdea8739252124f59db80d457545e49eecfc256e15af7d060a90"
+      "sha256": "a9cd83448e06c2694240a04838c5f4b710f4d4ceb1bb452914d1d31020e9ac14"
     },
     {
       "path": "src/commands.ts",
-      "bytes": 32688,
+      "bytes": 33004,
       "mode": "0644",
-      "sha256": "58d7349fe2b73182bc7bb4719e51c08337d1bd621d71a3d5fa75999aadb11d73"
+      "sha256": "031facc54370c7486fac4307a8c6472d1cb979fced7c27f856a6bc6abbf9c011"
     },
     {
       "path": "src/contract.ts",
-      "bytes": 17675,
+      "bytes": 17797,
       "mode": "0644",
-      "sha256": "5e7e2337753b5526ffca68000406cf2618a106314b1db83ea37ec507276c988c"
+      "sha256": "f78ac3602d21b471e8b56d34fba3419938a25b50fc2f3dd53b9af68d6494b0e1"
     },
     {
       "path": "src/frontmatter.ts",
@@ -158,6 +296,12 @@
       "bytes": 11432,
       "mode": "0644",
       "sha256": "2b6d820b1e65264289af786478995b70e64b75d2c928cc249f4808d1c041da0a"
+    },
+    {
+      "path": "src/init.ts",
+      "bytes": 46605,
+      "mode": "0644",
+      "sha256": "22fc8f8b17c6acbca7fb5e57e3c4b0fc91bb1ee8fdb7796ac42b9a4aaf6d8c35"
     },
     {
       "path": "src/links.ts",
@@ -188,6 +332,12 @@
       "bytes": 1117,
       "mode": "0644",
       "sha256": "c956eda490213fe826e98ab7b6996b09aac1636ce0c0bfe2971b40742b200c85"
+    },
+    {
+      "path": "src/schema-check.ts",
+      "bytes": 5245,
+      "mode": "0644",
+      "sha256": "404f208eabc03162dfbe1d3c9a06a278b07fc6e135e361d75a062ef57649d8fe"
     },
     {
       "path": "src/tokenize.ts",
@@ -269,9 +419,9 @@
     },
     {
       "path": "tests/frontmatter.test.ts",
-      "bytes": 14195,
+      "bytes": 14370,
       "mode": "0644",
-      "sha256": "ccde4ed96e8ae41e118c7836e51fd23fa22dae860cdb0940e71015d35e5e3a10"
+      "sha256": "368b0af95e72a27c7519805d4552c04aa30a22df4ffb75323b5a0921b4551331"
     },
     {
       "path": "tests/fs-safety.test.ts",
@@ -296,6 +446,12 @@
       "bytes": 11240,
       "mode": "0644",
       "sha256": "475a615d3d12130f36b288a004f706a6eccd2a17bba82af3d3256df25adda041"
+    },
+    {
+      "path": "tests/init.test.ts",
+      "bytes": 31165,
+      "mode": "0644",
+      "sha256": "225385a0446f0542c903c973afee91a03f58cf9254cee292b7ff23a525c86e99"
     },
     {
       "path": "tests/links.test.ts",
@@ -347,9 +503,9 @@
     },
     {
       "path": "tests/skill-doc.test.ts",
-      "bytes": 4157,
+      "bytes": 7905,
       "mode": "0644",
-      "sha256": "76d66b6dfa3ff951dc732ec4336baa236fe3683124d8e0d2c689df5f067825be"
+      "sha256": "73cfd7acc21c3c32f731f681c36c534d8f57f24894ab501b992828e733e1e653"
     },
     {
       "path": "tests/tokenize.test.ts",

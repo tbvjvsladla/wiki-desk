@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="lay-title lay-desc" font-family="Pretendard, sans-serif" fill="#141413">
+  <title id="lay-title">추천안 적용 뒤 프로젝트 배치 — 정본 하나, 하네스 링크, 위키 하나</title>
+  <desc id="lay-desc">모든 질문에 추천을 고르고 적용하면 프로젝트 루트에 정본 skills/wiki-desk/, 그것을 가리키는 .claude/skills/wiki-desk와 .agents/skills/wiki-desk 링크, CLAUDE.md(@AGENTS.md)·AGENTS.md·rules/, docs/ 7폴더와 example.md, __llm-wiki/, .gitignore 블록이 생기고 자체 git 저장소가 아니면 git init을 한다. Claude Code는 .claude 링크를, Codex와 agy는 .agents 링크를 함께 쓰며 둘 다 같은 정본을 가리킨다. 위키는 하네스 수와 관계없이 하나이며 정본 CLI의 sync가 작업 절차 4폴더를 입고한다.</desc>
+  <defs>
+    <marker id="lay-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 Z" fill="#1B365D"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="720" fill="#f5f4ed"/>
+  <text x="40" y="50" font-size="28" font-weight="700" fill="#1B365D">추천안 적용 뒤 프로젝트 배치</text>
+  <text x="40" y="82" font-size="18" fill="#504e49">정본은 하나, 하네스마다 링크, 위키는 하네스 수와 관계없이 하나</text>
+  <text x="40" y="138" font-size="18" font-weight="700" fill="#1B365D">&lt;프로젝트 루트&gt;/</text>
+  <line x1="52" y1="148" x2="52" y2="586" stroke="#504e49" stroke-width="1.5"/>
+  <line x1="84" y1="408" x2="84" y2="472" stroke="#504e49" stroke-width="1.5"/>
+  <line x1="52" y1="168" x2="68" y2="168" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="174" font-size="17" font-weight="700" fill="#141413">skills/wiki-desk/</text>
+  <text x="372" y="174" font-size="16" fill="#6b6a64">정본 스킬 ②</text>
+  <line x1="52" y1="206" x2="68" y2="206" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="212" font-size="17" font-weight="700" fill="#141413">.claude/skills/wiki-desk</text>
+  <text x="372" y="212" font-size="16" fill="#6b6a64">링크 → 정본 ②</text>
+  <line x1="52" y1="244" x2="68" y2="244" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="250" font-size="17" font-weight="700" fill="#141413">.agents/skills/wiki-desk</text>
+  <text x="372" y="250" font-size="16" fill="#6b6a64">링크 → 정본 ②</text>
+  <line x1="52" y1="282" x2="68" y2="282" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="288" font-size="17" font-weight="700" fill="#141413">CLAUDE.md</text>
+  <text x="372" y="288" font-size="16" fill="#6b6a64">@AGENTS.md 한 줄 ⑧</text>
+  <line x1="52" y1="320" x2="68" y2="320" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="326" font-size="17" font-weight="700" fill="#141413">AGENTS.md</text>
+  <text x="372" y="326" font-size="16" fill="#6b6a64">규칙·wiki-desk 위치 ⑧</text>
+  <line x1="52" y1="358" x2="68" y2="358" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="364" font-size="17" font-weight="700" fill="#141413">rules/</text>
+  <text x="372" y="364" font-size="16" fill="#6b6a64">workflow.md·docs.md ⑧</text>
+  <line x1="52" y1="396" x2="68" y2="396" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="402" font-size="17" font-weight="700" fill="#141413">docs/</text>
+  <text x="372" y="402" font-size="16" fill="#6b6a64">7폴더, 폴더마다 example.md ③④</text>
+  <line x1="84" y1="434" x2="100" y2="434" stroke="#504e49" stroke-width="1.5"/>
+  <text x="108" y="440" font-size="17" fill="#141413">interview·plan·devlog·checklist</text>
+  <text x="372" y="440" font-size="16" fill="#6b6a64">입고 ⑦</text>
+  <line x1="84" y1="472" x2="100" y2="472" stroke="#504e49" stroke-width="1.5"/>
+  <text x="108" y="478" font-size="17" fill="#141413">report·request·response</text>
+  <text x="372" y="478" font-size="16" fill="#6b6a64">입고 제외 ⑦</text>
+  <line x1="52" y1="510" x2="68" y2="510" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="516" font-size="17" font-weight="700" fill="#141413">__llm-wiki/</text>
+  <text x="372" y="516" font-size="16" fill="#6b6a64">계약·receipt·index·log ⑦</text>
+  <line x1="52" y1="548" x2="68" y2="548" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="554" font-size="17" font-weight="700" fill="#141413">.gitignore</text>
+  <text x="372" y="554" font-size="16" fill="#6b6a64"># wiki-desk init 블록 ⑥</text>
+  <line x1="52" y1="586" x2="68" y2="586" stroke="#504e49" stroke-width="1.5"/>
+  <text x="76" y="592" font-size="17" font-weight="700" fill="#141413">.git/</text>
+  <text x="372" y="592" font-size="16" fill="#6b6a64">자체 저장소가 아니면 git init ①</text>
+  <line x1="612" y1="120" x2="612" y2="640" stroke="#e8e6dc" stroke-width="1.5"/>
+  <line data-edge="e-claude-lc" data-from="h-claude" data-to="l-claude" x1="720" y1="190" x2="720" y2="248" stroke="#1B365D" stroke-width="2" marker-end="url(#lay-arrow)"/>
+  <line data-edge="e-codex-la" data-from="h-codex" data-to="l-agents" x1="950" y1="190" x2="950" y2="248" stroke="#1B365D" stroke-width="2" marker-end="url(#lay-arrow)"/>
+  <line data-edge="e-agy-la" data-from="h-agy" data-to="l-agents" x1="1080" y1="190" x2="1080" y2="248" stroke="#1B365D" stroke-width="2" marker-end="url(#lay-arrow)"/>
+  <line data-edge="e-lc-canon" data-from="l-claude" data-to="canon" x1="760" y1="330" x2="760" y2="388" stroke="#1B365D" stroke-width="2" marker-end="url(#lay-arrow)"/>
+  <line data-edge="e-la-canon" data-from="l-agents" data-to="canon" x1="1040" y1="330" x2="1040" y2="388" stroke="#1B365D" stroke-width="2" marker-end="url(#lay-arrow)"/>
+  <line data-edge="e-canon-wiki" data-from="canon" data-to="wiki" x1="900" y1="470" x2="900" y2="528" stroke="#1B365D" stroke-width="2" marker-end="url(#lay-arrow)"/>
+  <rect data-node="h-claude" x="640" y="120" width="160" height="70" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="656" y="161" font-size="18" font-weight="700" fill="#1B365D">Claude Code</text>
+  <rect data-node="h-codex" x="820" y="120" width="160" height="70" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="836" y="161" font-size="18" font-weight="700" fill="#1B365D">Codex</text>
+  <rect data-node="h-agy" x="1000" y="120" width="160" height="70" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="1016" y="161" font-size="18" font-weight="700" fill="#1B365D">agy</text>
+  <rect data-node="l-claude" x="640" y="250" width="240" height="80" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="656" y="280" font-size="18" font-weight="700" fill="#1B365D">.claude/skills/</text>
+  <text x="656" y="306" font-size="16" fill="#141413">wiki-desk (링크)</text>
+  <rect data-node="l-agents" x="920" y="250" width="240" height="80" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="936" y="280" font-size="18" font-weight="700" fill="#1B365D">.agents/skills/</text>
+  <text x="936" y="306" font-size="16" fill="#141413">wiki-desk (링크·공용)</text>
+  <rect data-node="canon" x="640" y="390" width="520" height="80" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="3"/>
+  <text x="656" y="420" font-size="18" font-weight="700" fill="#1B365D">정본 skills/wiki-desk/</text>
+  <text x="656" y="446" font-size="16" fill="#141413">링크 대상 ../../skills/wiki-desk · CLI src/cli.ts</text>
+  <rect data-node="wiki" x="640" y="530" width="520" height="80" rx="8" fill="#faf9f5" stroke="#1B365D" stroke-width="2"/>
+  <text x="656" y="560" font-size="18" font-weight="700" fill="#1B365D">__llm-wiki/ (프로젝트에 하나)</text>
+  <text x="656" y="586" font-size="16" fill="#141413">작업 절차 4폴더를 입고한 카드·색인</text>
+  <rect data-label-for="e-canon-wiki" x="842" y="486" width="116" height="26" fill="#f5f4ed"/>
+  <text x="900" y="505" font-size="16" font-weight="700" text-anchor="middle" fill="#1B365D">sync --apply</text>
+  <text x="640" y="640" font-size="16" fill="#504e49">진입 지침: Claude Code는 CLAUDE.md(@AGENTS.md),</text>
+  <text x="640" y="662" font-size="16" fill="#504e49">Codex·agy는 AGENTS.md를 읽습니다.</text>
+  <text x="40" y="690" font-size="16" fill="#504e49">⑥ 추천: example.md·헌장·스킬만 추적하고 발행 문서와 __llm-wiki/는 추적하지 않습니다. 링크를 만들 수 없으면 같은 버전 사본을 둡니다.</text>
+</svg>
