@@ -95,8 +95,8 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 
 - **스킬 폴더(`<skill-dir>` — 정본 `skills/wiki-desk/` 권장. Claude Code `.claude/skills/wiki-desk`, Codex·agy `.agents/skills/wiki-desk`는 정본을 가리키는 링크)**: `SKILL.md`(사서 계약·질의 루프), `src/`(CLI `cli.py`와 모듈), `references/`(호스트·설치·초기화·헌장·업그레이드·OKF·권위·유지보수), `tests/`(unittest), `assets/`(계약 예제, 초기화 질문·스키마·템플릿 `assets/init/`, README 그림). 여러 하네스를 함께 써도 정본은 하나입니다.
 - **위키(`__llm-wiki/`, 프로젝트 루트)**: 브랜치마다 따로 갖는 지식층입니다.
-  - `contract.json` — 프로젝트와 합의한 계약(추적)
-  - `receipt.json` — wiki-desk가 만든 파일과 그 hash(추적). 사람이 고친 카드를 덮어쓰지 않기 위한 소유권 기록입니다.
+  - `contract.json` — 프로젝트와 합의한 계약. git 추적 여부는 초기화 ⑥ `git_policy`가 정합니다(추천안은 위키 전체 비추적).
+  - `receipt.json` — wiki-desk가 만든 파일과 그 hash. 사람이 고친 카드를 덮어쓰지 않기 위한 소유권 기록입니다. 추적 여부는 `contract.json`과 같이 ⑥을 따릅니다.
   - `cards/<원문 경로>.card.md` — 원문 1건당 OKF 0.2 카드 1장. frontmatter 값은 원문 것을 그대로 옮기고, `description`은 원문에 있으면 복사·없으면 null입니다.
   - `index.md`, `log.md` — OKF 예약 파일
   - `.cache/index.json` — 파생 검색 색인(추적 제외, 질의 때 바뀐 원문만 재색인)
@@ -111,7 +111,7 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 | 실행 | Python 3.10+ · PyYAML | Python 3.12+ 표준 라이브러리, pip 설치 없음 |
 | 위키 내용 | OKF 위키 문서 + 원문 registry | 원문 1건당 포인터 카드 |
 | 질의 결과 | 일치 후보·경로·coverage | 후보 + 헤딩 경로가 붙은 근거 span |
-| 계약·소유권 위치 | 스킬 안 `project/` (receipt 추적 제외) | 위키 안 `contract.json`·`receipt.json` (둘 다 추적) |
+| 계약·소유권 위치 | 스킬 안 `project/` (receipt 추적 제외) | 위키 안 `contract.json`·`receipt.json` (추적 여부는 초기화 ⑥, 추천안은 비추적) |
 | 사람 수정 보호 | receipt sticky 보호 | 카드별 `protected`, 사람 확인(`verified`) 카드는 `reverify` |
 | 범위 | 설치기·adopt·rebuild·1.0 이관·format | init(`--answers`·`--contract`)·sync·query·read·tree·check·status·remove (1.0 이관·format 없음) |
 
@@ -141,6 +141,8 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
   SOURCE="/absolute/path/to/wiki-desk"     # 이 저장소를 받은 폴더(git clone)
   VERSION="v3.4.0-py"
   PROJECT="/absolute/path/to/project"      # 설치할 프로젝트 루트
+  case "$PROJECT" in /*) ;; *) PROJECT="$PWD/$PROJECT" ;; esac   # 상대 경로도 절대 경로로(상위 경로 확인이 / 에서 끝난다)
+  if [ -d "$PROJECT" ]; then PROJECT=$(cd "$PROJECT" && pwd -P); fi
   LINKS=".claude/skills/wiki-desk"         # Claude Code. Codex·agy는 ".agents/skills/wiki-desk". 여럿이면 공백으로 나열
   CANON="$PROJECT/skills/wiki-desk"
   if [ -e "$CANON" ] || [ -L "$CANON" ]; then
@@ -316,7 +318,7 @@ receipt에 기록되고 **바뀌지 않은** 생성물과 색인 캐시만 지�
 
 - 원문은 어떤 명령에서도 쓰기 대상이 아닙니다. 쓰기는 `--apply`가 있을 때만, 트랜잭션(사전 이미지 기록·원자적 교체·실패 시 rollback)으로 수행합니다.
 - daemon·cron·hook·자동 갱신·전역 설정 편집은 없습니다.
-- 확인한 실행 환경은 Linux/WSL입니다. 개발 중 TS판과 같은 입력으로 모든 하위 명령의 출력·종료 코드·생성 트리를 비교 시험으로 맞췄습니다(생성 문서에 적히는 CLI 실행 명령만 다릅니다). PY 3.4.0은 Claude Code(2026-12-13, 2.1.346, 모델 claude-opus-5-5), Codex(2026-12-13, codex-cli 0.177.3, gpt-6.2-sol), agy(2026-12-15, 1.5.30, gemini-4-hydrogen-low)를 headless로 실행해 샘플 프로젝트에서 실측했습니다. 상위 폴더에 같은 이름의 미끼 스킬을 둔 상태에서 세 호스트 모두 프로젝트의 정본 + 링크 스킬을 쓰고 미끼를 상위 스킬로 보고했습니다. 추천안 초기화 결과는 기대 트리와 같았고, 기존 `AGENTS.md`와 충돌하면 아무것도 쓰지 않고 처리 방법을 물었으며, 시험 문서 입고 뒤 `check`가 ok였습니다. Codex·agy는 설치 블록의 `권장:` 줄대로 첫 세션 전에 사용자가 `git init`한 프로젝트에서 실측했습니다(Codex sandbox는 `.git` 생성을 막습니다). Hermes 등 다른 호스트, 다른 모델·버전, Windows·macOS는 미검증입니다.
+- 확인한 실행 환경은 Linux/WSL입니다. 개발 중 TS판과 같은 입력으로 모든 하위 명령의 출력·종료 코드·생성 트리를 비교 시험으로 맞췄습니다(생성 문서에 적히는 CLI 실행 명령만 다릅니다). 다만 ⑤에 직접 입력한 파일명 정규식은 Python `re`로 옮기므로 일부 패턴이 PY에서만 오류가 되거나 그룹 값이 다를 수 있습니다([references/init.md](references/init.md) ⑤의 PY 제한). 추천안 규칙 1~3은 같습니다. PY 3.4.0은 Claude Code(2026-12-13, 2.1.346, 모델 claude-opus-5-5), Codex(2026-12-13, codex-cli 0.177.3, gpt-6.2-sol), agy(2026-12-15, 1.5.30, gemini-4-hydrogen-low)를 headless로 실행해 샘플 프로젝트에서 실측했습니다. 상위 폴더에 같은 이름의 미끼 스킬을 둔 상태에서 세 호스트 모두 프로젝트의 정본 + 링크 스킬을 쓰고 미끼를 상위 스킬로 보고했습니다. 추천안 초기화 결과는 기대 트리와 같았고, 기존 `AGENTS.md`와 충돌하면 아무것도 쓰지 않고 처리 방법을 물었으며, 시험 문서 입고 뒤 `check`가 ok였습니다. Codex·agy는 설치 블록의 `권장:` 줄대로 첫 세션 전에 사용자가 `git init`한 프로젝트에서 실측했습니다(Codex sandbox는 `.git` 생성을 막습니다). Hermes 등 다른 호스트, 다른 모델·버전, Windows·macOS는 미검증입니다.
 - 1.0.x 이관과 OKF 형식 교정(`format`)은 범위 밖입니다. 이 두 기능은 Python 1.1.0(`wiki-desk_PY` 브랜치 이력의 커밋 `7d951ad`)에만 있습니다.
 - 알려진 미수정 사항: sync가 소유를 판정한 뒤 쓰기까지 약 0.1초 사이에 사람이 같은 카드를 저장하면 덮어쓸 수 있음, 계약 JSON의 중복 키를 거부하지 않음(마지막 값을 씀), 정적 타입 검사 단계 없음(타입은 `typing` 주석만).
 

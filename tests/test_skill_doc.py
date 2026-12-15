@@ -1,7 +1,10 @@
 # 안내 문서 회귀 핀: 호스트 중립 명령·안내 연결·버전 일치·초기화 안내·설치 가드
 import json
+import os
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -114,6 +117,22 @@ class SkillDocTest(unittest.TestCase):
         self.assertIn(f"for S in {HOST_PATHS[1]} {HOST_PATHS[0]}; do", b, "상위 점검 경로에 두 호스트 경로가 없음")
         self.assertNotRegex(b, re.compile(r"^\s*git(?:\s+-C\s+\S+)?\s+init\b", re.M), "설치 블록이 git init을 실행함")
         self.assertIn("--skip-git-repo-check", hosts, "hosts.md에 Codex의 --skip-git-repo-check 안내 없음")
+
+    def test_hosts_install_block_relative_project_terminates(self):
+        """hosts.md 설치 블록의 점검 부분은 상대 경로 PROJECT(., proj, 없는 폴더)에서도 절대 경로로 바꿔 끝난다"""
+        b = next(x for x in bash_blocks(read("references/hosts.md")) if 'git -C "$SOURCE" archive' in x)
+        checks = b[:b.index('  mkdir -p "$CANON"')] + "  printf 'PROJECT=%s\\n' \"$PROJECT\"\n)\n"
+        with tempfile.TemporaryDirectory(prefix="wd-block-") as tmp:
+            cwd = os.path.realpath(tmp)
+            os.mkdir(os.path.join(cwd, "proj"))
+            for rel, abs_ in [(".", cwd), ("proj", os.path.join(cwd, "proj")), ("new/sub", os.path.join(cwd, "new/sub"))]:
+                script = checks.replace('PROJECT="/absolute/path/to/project"', f'PROJECT="{rel}"')
+                self.assertIn(f'PROJECT="{rel}"', script)
+                r = subprocess.run(["bash", "-c", script], cwd=cwd, capture_output=True, timeout=10)
+                out = r.stdout.decode("utf-8")
+                self.assertEqual(r.returncode, 0, f"{rel}: {r.stderr.decode('utf-8')}")
+                self.assertRegex(out, re.compile(r"^권장: ", re.M), rel)
+                self.assertIn(f"PROJECT={abs_}\n", out, rel)
 
     def test_readme_install_block_matches_hosts(self):
         """README 설치 여정 1의 설치 블록은 hosts.md 정본 블록과 같다"""

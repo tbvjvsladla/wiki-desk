@@ -29,11 +29,23 @@ RECOMMENDED = json.loads((INIT_ASSETS / "recommended.answers.json").read_text(en
 MAX_RULE_LINES = 60
 GIT_UNAVAILABLE = ("git을 실행할 수 없다(git init 불가) — git을 설치하거나 프로젝트 루트에서 git init을 직접 실행한 뒤 "
                    "같은 응답으로 다시 계획한다")
+GIT_LINK = (".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — "
+            "링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다")
+GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)"
+GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다"
+ASIDE_LEFT = "적용은 끝났지만 옮겨 둔 옛 자리를 지우지 못했다: "
+# git init이 .git을 만든 뒤 실패하게 하는 환경(잘못된 기본 브랜치 이름)
+BAD_BRANCH_ENV = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "init.defaultBranch", "GIT_CONFIG_VALUE_0": "bad..name"}
 # root(euid 0)는 읽기 전용 권한을 무시하므로 권한으로 실패를 만드는 테스트를 건너뛴다
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 # PY 설치본의 버전 표지(TS의 package.json 자리): SKILL.md metadata.version + src/cli.py
 OLD_SKILL_MD = '---\nname: wiki-desk\nmetadata:\n  version: "0.0.1"\n---\n'
 UNKNOWN_VERSION_SKILL_MD = "---\nname: wiki-desk\n---\n"
+
+
+def io_error(_target: str, _link: str) -> None:
+    """비-fallback 시스템 오류로 링크 쓰기를 실패시키는 주입 함수(root에서도 실패한다)"""
+    raise OSError(errno.EIO, "i/o error")
 
 
 def answers_with(over: dict | None = None, extra: dict | None = None) -> dict:
@@ -492,8 +504,9 @@ class LayoutEnvTest(_InitCase):
             done = self.apply(RECOMMENDED)
             self.assertEqual(done["blocked"], "git-init")
             self.assertIs(done["applied"], False)
-            self.assertTrue(any(w.startswith("git init 실패(exit ") and "아무것도 쓰지 않았다" in w for w in done["warnings"]),
+            self.assertTrue(any(w.startswith("git init 실패(exit ") and "다른 쓰기는 하지 않았다" in w for w in done["warnings"]),
                             "\n".join(done["warnings"]))
+            self.assertIn(GIT_KEPT, done["warnings"])
             self.assertEqual(self.snapshot(), before)
             self.assertEqual(self.cli("init", "--answers", self.write_answers(RECOMMENDED), "--apply").returncode, 1)
             self.assertEqual(self.snapshot(), before)
@@ -527,6 +540,126 @@ class LayoutEnvTest(_InitCase):
             self.assertEqual(self.snapshot(), before)
         finally:
             os.chmod(agents, 0o755)
+
+
+class ApplyFailureScopeTest(_InitCase):
+    """적용 실패의 범위"""
+
+    def setUp(self):
+        super().setUp()
+        self.saved_env = {k: os.environ.get(k) for k in BAD_BRANCH_ENV}
+
+    def tearDown(self):
+        for k, v in self.saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        super().tearDown()
+
+    def bad_branch(self) -> None:
+        """환경 변수를 더한다(git 자식 프로세스가 물려받고 tearDown이 되돌린다)"""
+        os.environ.update(BAD_BRANCH_ENV)
+
+    def test_git_init_failure_removes_new_git(self):
+        """git init이 .git을 만든 뒤 실패하면 그 .git을 지우고 다른 쓰기 없음, blocked(git-init)·CLI exit 1"""
+        self.bad_branch()
+        done = self.apply(RECOMMENDED)
+        self.assertEqual(done["blocked"], "git-init")
+        self.assertIs(done["applied"], False)
+        self.assertTrue(any(w.startswith("git init 실패(exit ") and "다른 쓰기는 하지 않았다" in w for w in done["warnings"]),
+                        "\n".join(done["warnings"]))
+        self.assertIn(GIT_REMOVED, done["warnings"])
+        self.assertEqual(os.listdir(self.root), [])
+        r = self.cli("init", "--answers", self.write_answers(RECOMMENDED), "--apply")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(GIT_REMOVED, json.loads(r.stdout)["warnings"])
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_git_init_failure_keeps_existing_git(self):
+        """이번 실행 전부터 있던 HEAD 없는 .git에서 git init이 실패하면 .git을 그대로 두고 그 사실을 알린다"""
+        self.put(".git/config", "[user]\n\tname = keepme\n")
+        self.bad_branch()
+        done = self.apply(RECOMMENDED)
+        self.assertEqual(done["blocked"], "git-init")
+        self.assertIn(GIT_KEPT, done["warnings"])
+        self.assertNotIn(GIT_REMOVED, done["warnings"])
+        self.assertEqual(os.listdir(self.root), [".git"])
+        self.assertRegex(self.read(".git/config"), r"name = keepme")
+
+    def test_rollback_inside_empty_git(self):
+        """기존 빈 .git에서 적용이 실패하면 .git 안에 새로 생긴 항목까지 모두 되돌린다(apply-failed)"""
+        os.mkdir(os.path.join(self.root, ".git"))
+        before = self.snapshot()
+        done = self.apply(RECOMMENDED, symlink=io_error)
+        self.assertEqual(done["blocked"], "apply-failed")
+        self.assertTrue(any(w.startswith("적용 실패(.agents/skills/wiki-desk: EIO) — 이번 적용에서 쓴 것을 모두 되돌렸다")
+                            for w in done["warnings"]), "\n".join(done["warnings"]))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_rollback_reports_existing_git_changes(self):
+        """기존 비어 있지 않은 HEAD 없는 .git에서 적용이 실패하면 되돌리지 못한 .git 안의 변경을 알린다"""
+        self.put(".git/config", "[user]\n\tname = keepme\n")
+        self.put("README.md", "원래\n")
+        done = self.apply(RECOMMENDED, symlink=io_error)
+        self.assertEqual(done["blocked"], "apply-failed")
+        warning = next((w for w in done["warnings"] if w.startswith("적용 실패(.agents/skills/wiki-desk: EIO) — ")), None)
+        self.assertIsNotNone(warning, "\n".join(done["warnings"]))
+        self.assertNotIn("모두 되돌렸다", warning)
+        self.assertIn("이번 실행 전부터 있던 .git 안의 기존 항목(config·hooks 등)을 git init이 바꾼 것은 되돌리지 않았다", warning)
+        self.assertEqual(sorted(os.listdir(self.root)), [".git", "README.md"])
+        self.assertEqual(os.listdir(os.path.join(self.root, ".git")), ["config"])
+        self.assertRegex(self.read(".git/config"), r"name = keepme")
+
+    def test_symlinked_git_is_followed(self):
+        """심볼릭 링크 .git은 따라가 판정한다: 저장소면 git init 없음, 저장소가 아니면 blocked(git-init)·링크 대상 그대로"""
+        real = os.path.join(self.tmp, "real")
+        os.mkdir(real)
+        self.assertEqual(subprocess.run(["git", "init", "-q", real]).returncode, 0)
+        os.symlink(os.path.join(real, ".git"), os.path.join(self.root, ".git"))
+        repo = self.plan(RECOMMENDED)
+        self.assertIs(repo["git_init"], False)
+        self.assertIsNone(repo["blocked"])
+        os.unlink(os.path.join(self.root, ".git"))
+        bare = os.path.join(self.tmp, "not-a-repo")
+        os.mkdir(bare)
+        os.symlink(bare, os.path.join(self.root, ".git"))
+        p = self.plan(RECOMMENDED)
+        self.assertIs(p["git_init"], False)
+        self.assertEqual(p["blocked"], "git-init")
+        self.assertIn(GIT_LINK, p["warnings"])
+        before = self.snapshot()
+        done = self.apply(RECOMMENDED)
+        self.assertEqual(done["blocked"], "git-init")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(os.listdir(bare), [])
+        self.assertIsNone(self.plan(answers_with({"root": {"choice": 2}}))["blocked"])
+
+    @unittest.skipIf(IS_ROOT, "root는 읽기 전용 권한을 무시한다")
+    def test_aside_cleanup_failure_still_applied(self):
+        """적용이 끝난 뒤 옮겨 둔 옛 스킬을 지우지 못하면 applied·남은 경로 경고·CLI exit 0"""
+        self.put("skills/wiki-desk/SKILL.md", OLD_SKILL_MD)
+        self.put("skills/wiki-desk/src/cli.py", "")
+        self.put("skills/wiki-desk/locked/f", "x\n")
+        skills = os.path.join(self.root, "skills")
+        os.chmod(os.path.join(skills, "wiki-desk", "locked"), 0o555)
+        try:
+            r = self.cli("init", "--answers", self.write_answers(answers_with({}, {"conflicts": {"skills/wiki-desk": "overwrite"}})),
+                         "--apply")
+            self.assertEqual(r.returncode, 0, decode_utf8(r.stderr))
+            done = json.loads(r.stdout)
+            self.assertIs(done["applied"], True)
+            self.assertIsNone(done["blocked"])
+            left = [n for n in os.listdir(skills) if n.startswith(".wiki-desk-aside-")]
+            self.assertEqual(len(left), 1)
+            self.assertTrue(any(w.startswith(f"{ASIDE_LEFT}{os.path.join(skills, left[0])} (EACCES)") for w in done["warnings"]),
+                            "\n".join(done["warnings"]))
+            self.assertEqual(self.read("skills/wiki-desk/SKILL.md"), (SKILL / "SKILL.md").read_text(encoding="utf-8"))
+        finally:
+            for name in os.listdir(skills):
+                locked = os.path.join(skills, name, "locked")
+                if os.path.isdir(locked):
+                    os.chmod(locked, 0o755)
 
 
 class ChoiceVariantTest(_InitCase):

@@ -171,8 +171,12 @@ python3 <skill-dir>/src/cli.py init --answers /absolute/path/to/answers.json --a
 1. 계획을 실행하고 `create`·`link`·`contract`·`git_init`·`conflicts`·`deferred`·`warnings`·`parent_skills`를 사용자에게 요약한다. `parent_skills`가 있으면 그 상위 스킬은 이 프로젝트가 쓰지 않는다는 점과 ①(자체 git 루트)을 함께 설명한다([hosts.md](hosts.md#상위-동명-스킬과-git-루트)).
 2. ⑨에 따라 진행한다. 1=같은 명령에 `--apply`. 2=`exclude`를 응답에 적고 계획을 다시 보인 뒤 적용. 3·4=적용하지 않는다(CLI도 `blocked: "apply-choice"`로 거절한다). `exclude`로 ③·④를 빼서 ⑦의 원문 루트(입고 폴더 또는 문서 루트)가 적용 뒤에도 없으면 CLI는 `blocked: "source-roots"`로 거절하고 없는 루트를 `warnings`에 적는다. `exclude`를 줄이거나 ⑦을 3으로 하거나 `wiki_ingest`도 빼도록 다시 묻는다.
 3. 충돌이 있으면 아래 "충돌"대로 묻고 다시 계획→적용한다.
-4. `git init`은 적용의 첫 쓰기다. 계획에서 git을 실행할 수 없으면 `blocked: "git-init"`이다. 적용 때 `git init`이 실패하면 아무것도 쓰지 않고 `blocked: "git-init"`과 git의 오류를 `warnings`에 낸다. 그 뒤의 쓰기(파일·정본 복사·링크·위키)가 하나라도 실패하면 이번 적용에서 쓴 것을 모두 되돌리고(`.git` 포함) `blocked: "apply-failed"`와 실패한 경로·오류 코드를 `warnings`에 낸다. 반쪽 초기화는 남지 않는다.
-5. sandbox 하네스(예: Codex workspace-write)는 `.git`·`.agents`·`.claude` 같은 자리를 읽기 전용으로 막을 수 있다. 4의 막힘이 그 때문이면 에이전트는 사용자에게 권한 상승 승인이나 직접 실행(프로젝트 루트에서 `git init`, Claude Code는 `! git init`, 또는 적용 명령 자체)을 요청하고, 막힘이 풀린 뒤 같은 응답으로 다시 계획→적용한다. 막힌 자리를 우회하는 다른 쓰기 방법을 찾지 않는다.
+4. `git init`은 적용의 첫 쓰기다. 계획에서 git을 실행할 수 없거나 `.git`이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크면 `blocked: "git-init"`이다(링크 대상에는 `git init`하지 않는다).
+   - 적용 때 `git init`이 실패하면 다른 쓰기는 하지 않고 `blocked: "git-init"`과 git의 오류를 `warnings`에 낸다. 이번 실행 전에 `.git`이 없었으면 `git init`이 만든 `.git`을 지우고 그 사실을 `warnings`에 낸다(지우지 못하면 남은 `.git`과 사유). 이번 실행 전부터 있던 `.git`(HEAD 없는)은 지우지 않고, `git init`이 그 안의 일부를 바꿨을 수 있다고 `warnings`에 낸다.
+   - 그 뒤의 쓰기(파일·정본 복사·링크·위키)가 시스템 오류(errno가 있는 오류)로 실패하면 이번 적용에서 쓴 것을 되돌리고 `blocked: "apply-failed"`와 실패한 경로·오류 코드를 `warnings`에 낸다. 되돌리기는 이번 실행이 만든 `.git`과, 이미 있던 `.git` 안에 새로 생긴 항목을 지운다. 이미 있던 `.git`이 비어 있지 않았으면 그 안의 기존 항목(config·hooks 등)을 `git init`이 바꾼 것은 되돌리지 않고, 경고가 "모두 되돌렸다" 대신 그 사실을 적는다.
+   - 시스템 오류가 아닌 실패와 되돌리기 자체의 실패는 JSON 없이 오류로 exit 1이다.
+   - 모든 쓰기가 끝난 뒤 교체 전 자리(`.wiki-desk-aside-*`)를 지우지 못해도 적용은 성공이다(`applied: true`, exit 0). 남은 경로를 `warnings`에 내므로 확인 후 직접 지운다.
+5. sandbox 하네스(예: Codex workspace-write)는 `.git`·`.agents`·`.codex` 같은 자리를 읽기 전용으로 막을 수 있다. 4의 막힘이 그 때문이면 에이전트는 사용자에게 권한 상승 승인이나 직접 실행(프로젝트 루트에서 `git init`, Claude Code는 `! git init`, 또는 적용 명령 자체)을 요청하고, 막힘이 풀린 뒤 같은 응답으로 다시 계획→적용한다. 막힌 자리를 우회하는 다른 쓰기 방법을 찾지 않는다.
 
 계획 JSON(stdout):
 
@@ -184,15 +188,15 @@ python3 <skill-dir>/src/cli.py init --answers /absolute/path/to/answers.json --a
 | `link[]` | `{path, target, action, mode, question}` — 하네스 링크. `mode`는 `symlink` 또는 `copy`(링크를 만들 수 없어 둔 같은 버전 사본) |
 | `conflicts[]` | `{path, reason, allowed, resolution}` — 이미 있는 대상. `resolution`이 `null`이면 처리 미정 |
 | `parent_skills` | 루트의 상위 폴더에서 찾은 같은 이름 스킬(`.agents/skills/wiki-desk`·`.claude/skills/wiki-desk`) 절대경로 |
-| `git_init` | 적용 때 `git init`을 하는지. ①=1이고 자체 git 저장소(`.git` 파일, 또는 `HEAD`가 있는 `.git` 디렉터리)가 아니면 true. 빈 `.git`은 저장소가 아니다 |
+| `git_init` | 적용 때 `git init`을 하는지. ①=1이고 자체 git 저장소(`.git` 파일, 또는 `HEAD`가 있는 `.git` 디렉터리. 심볼릭 링크는 따라가 판정)가 아니면 true. 빈 `.git`은 저장소가 아니다. 저장소가 아닌 곳을 가리키는 링크 `.git`이면 false이고 `blocked: "git-init"` |
 | `contract` | `{path, action, source_roots, authority_rules}` 또는 `null`(⑦=3, `exclude`로 ⑦을 뺌, `blocked: "source-roots"`) |
 | `deferred[]` | `{question, choice, note?}` — 미룬 것·직접 서술·`exclude`로 뺀 것(`note: "적용에서 뺐다"`) |
-| `warnings` | 상위 동명 스킬, 자체 git 저장소가 아님, git 실행 불가·`git init` 실패·적용 실패 사유 등 |
+| `warnings` | 상위 동명 스킬, 자체 git 저장소가 아님, git 실행 불가·링크 `.git`·`git init` 실패와 `.git` 처리·적용 실패 사유, 지우지 못한 교체 전 자리 등 |
 | `initial_commit` | `{choice, note?, performed_by: "agent"}` — CLI는 기록만 한다 |
 | `writes` | 적용하면 바뀌는 항목 수. 같은 응답을 다시 적용하면 0 |
-| `blocked` | `null`이면 적용 가능. 계획에서는 `abort` > `source-roots` > `conflicts` > `git-init` > `apply-choice` 순으로 하나. 적용 중 막히면 `git-init`(쓰기 0) 또는 `apply-failed`(모두 되돌림) |
+| `blocked` | `null`이면 적용 가능. 계획에서는 `abort` > `source-roots` > `conflicts` > `git-init` > `apply-choice` 순으로 하나. 적용 중 막히면 `git-init`(다른 쓰기 없음) 또는 `apply-failed`(되돌림, 범위는 위 4) |
 
-`action` 값: `create`·`overwrite`·`merge`·`unchanged`·`keep`·`conflict`(처리 미정)·`abort`. `--apply`인데 `blocked`가 `null`이 아니면 쓴 것이 남지 않고(적용 중 막힘은 되돌린 뒤) JSON을 낸 뒤 exit 1이다. 응답 파일 오류는 `응답 파일 검증 실패(…)`·`응답 파일 조건 위반(…)` 메시지로 exit 1이다.
+`action` 값: `create`·`overwrite`·`merge`·`unchanged`·`keep`·`conflict`(처리 미정)·`abort`. `--apply`인데 `blocked`가 `null`이 아니면 JSON을 낸 뒤 exit 1이다. 계획에서 막히면 쓰지 않고, 적용 중 막히면 위 4의 범위대로 지우거나 되돌린 뒤다. 응답 파일 오류는 `응답 파일 검증 실패(…)`·`응답 파일 조건 위반(…)` 메시지로 exit 1이다.
 
 ## 충돌 — 사용자에게 묻는다
 `conflicts[]`가 하나라도 미정이면 CLI는 아무것도 쓰지 않는다. 멈춰 끝내지 말고 파일마다 `allowed` 안에서 처리를 묻는다.

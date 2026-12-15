@@ -2,7 +2,7 @@
 
 질문·선택지·상수·템플릿은 assets/init/에 있고 이 파일은 그 데이터를 해석만 한다(문구를 코드에 두지 않는다).
 충돌이 하나라도 풀리지 않았거나 abort·적용 보류(⑨=3·4)이면 아무것도 쓰지 않는다. 커밋은 하지 않는다.
-적용은 git init을 첫 쓰기로 하고(실패하면 쓰기 0), 그 뒤 쓰기가 하나라도 실패하면 이번 적용에서 쓴 것을 모두 되돌린다.
+적용은 git init을 첫 쓰기로 하고(실패하면 다른 쓰기 없이 이번에 생긴 .git만 지운다), 그 뒤 쓰기가 시스템 오류로 실패하면 이번 적용에서 쓴 것을 되돌린다.
 
 TS `src/init.ts`의 이식.
 """
@@ -66,17 +66,31 @@ ASIDE_RANDOM_BYTES = 8
 PERMISSION_BITS = 0o777
 GIT_UNAVAILABLE = ("git을 실행할 수 없다(git init 불가) — git을 설치하거나 프로젝트 루트에서 git init을 직접 실행한 뒤 "
                    "같은 응답으로 다시 계획한다")
-GIT_LEFTOVER = "git init이 남긴 .git이 있다 — 확인 후 지우고 다시 적용한다"
+GIT_LINK = (".git이 git 저장소가 아닌 곳을 가리키는 심볼릭 링크다(링크 대상에 git init하지 않는다) — "
+            "링크를 고치거나 지운 뒤 같은 응답으로 다시 계획한다")
+GIT_REMOVED = "git init이 만든 .git을 지웠다(이번 실행 전에는 없었다)"
+GIT_KEPT = "이번 실행 전부터 있던 .git은 그대로 두었다 — git init이 그 안의 일부를 바꿨을 수 있으니 확인한 뒤 다시 계획한다"
+RETRY_AFTER_FIX = "그 경로에 쓸 수 있게 한 뒤(sandbox 하네스면 권한 상승 승인이나 사용자의 직접 실행) 같은 응답으로 다시 계획·적용한다"
+
+
+def _git_leftover(reason: str) -> str:
+    return f"git init이 만든 .git을 지우지 못했다({reason}) — 확인 후 지우고 다시 계획한다"
 
 
 def _git_init_failed(status: int, stderr: str) -> str:
-    return (f"git init 실패(exit {status}): {stderr} — 아무것도 쓰지 않았다. "
+    return (f"git init 실패(exit {status}): {stderr} — 다른 쓰기는 하지 않았다. "
             "프로젝트 루트에서 git init을 직접 실행하거나(sandbox 하네스면 권한 상승 승인) 같은 응답으로 다시 계획·적용한다")
 
 
-def _apply_failed(label: str, code: str) -> str:
-    return (f"적용 실패({label}: {code}) — 이번 적용에서 쓴 것을 모두 되돌렸다. "
-            "그 경로에 쓸 수 있게 한 뒤(sandbox 하네스면 권한 상승 승인이나 사용자의 직접 실행) 같은 응답으로 다시 계획·적용한다")
+def _apply_failed(label: str, code: str, exact: bool) -> str:
+    if exact:
+        return f"적용 실패({label}: {code}) — 이번 적용에서 쓴 것을 모두 되돌렸다. {RETRY_AFTER_FIX}"
+    return (f"적용 실패({label}: {code}) — 이번 적용에서 쓴 것을 되돌렸지만, 이번 실행 전부터 있던 .git 안의 기존 항목"
+            f"(config·hooks 등)을 git init이 바꾼 것은 되돌리지 않았다. {RETRY_AFTER_FIX}")
+
+
+def _aside_left(entry: str) -> str:
+    return f"적용은 끝났지만 옮겨 둔 옛 자리를 지우지 못했다: {entry} — 확인 후 직접 지운다"
 
 
 QUESTION_IDS = ("root", "skill_layout", "docs_root", "doc_folders", "filename_rule", "git_policy",
@@ -565,17 +579,32 @@ def _copy_tree(src: str, dest: str) -> None:
     walk(src, dest)
 
 
+def _stat(p: str) -> os.stat_result | None:
+    """`fs.statSync(p, {throwIfNoEntry: false})`(심볼릭 링크를 따라간다)"""
+    try:
+        return os.stat(p)
+    except FileNotFoundError:
+        return None
+
+
 def _own_git_repo(root: str) -> bool:
     """자체 git 저장소인지: `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리.
 
+    설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정한다.
     빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
     """
-    st = _lstat(os.path.join(root, GIT_DIR))
+    st = _stat(os.path.join(root, GIT_DIR))
     if st is None:
         return False
     if stat.S_ISREG(st.st_mode):
         return True
-    return stat.S_ISDIR(st.st_mode) and _lstat(os.path.join(root, GIT_DIR, GIT_HEAD)) is not None
+    return stat.S_ISDIR(st.st_mode) and _stat(os.path.join(root, GIT_DIR, GIT_HEAD)) is not None
+
+
+def _git_link(root: str) -> bool:
+    """`.git`이 심볼릭 링크인지(링크 대상에는 git init하지 않는다)"""
+    st = _lstat(os.path.join(root, GIT_DIR))
+    return st is not None and stat.S_ISLNK(st.st_mode)
 
 
 def _git_runnable(root: str) -> bool:
@@ -883,9 +912,14 @@ def _build(root_arg: str, answers_file: str) -> _Built:
         warnings.append(f"상위 폴더에 같은 이름의 스킬이 있다(이 프로젝트는 쓰지 않는다): {p}")
     has_git = _own_git_repo(root)
     root_choice = ans["root"]["choice"]
-    git_init = root_choice == 1 and not has_git and "root" not in excluded
+    wants_git_init = root_choice == 1 and not has_git and "root" not in excluded
+    # 저장소가 아닌 곳을 가리키는 링크 .git에 git init하면 링크 대상이 바뀌므로 하지 않고 막는다
+    linked_git = wants_git_init and _git_link(root)
+    git_init = wants_git_init and not linked_git
     if root_choice in (2, 3) and not has_git:
         warnings.append("자체 git 저장소가 아니다(git init을 하지 않았다)")
+    if linked_git:
+        warnings.append(GIT_LINK)
     git_missing = git_init and not _git_runnable(root)
     if git_missing:
         warnings.append(GIT_UNAVAILABLE)
@@ -911,7 +945,7 @@ def _build(root_arg: str, answers_file: str) -> _Built:
     blocked = ("abort" if any(x["resolution"] == "abort" for x in conflicts)
                else "source-roots" if len(missing_roots) > 0
                else "conflicts" if any(x["resolution"] is None for x in conflicts)
-               else "git-init" if git_missing
+               else "git-init" if git_missing or linked_git
                else "apply-choice" if ans["apply"]["choice"] in (3, 4) else None)
     ic = ans["initial_commit"]
     initial_commit: InitialCommit = {"choice": ic["choice"]}
@@ -1005,21 +1039,36 @@ class _ApplyJournal:
         for undo in reversed(self._undo):
             try:
                 undo()
-            except (OSError, WikiDeskError) as err:
+            except Exception as err:  # 하나가 실패해도 남은 되돌리기를 끝까지 한다(TS와 같게 모든 오류)
                 errors.append(str(err))
         if errors:
             raise WikiDeskError(f"적용 되돌리기 불완전: {'; '.join(errors)}") from cause
 
-    def commit(self) -> None:
-        """적용이 끝났다: 옮겨 둔 자리를 지운다."""
+    def commit(self) -> list[str]:
+        """적용이 끝났다: 옮겨 둔 자리를 모두 지운다.
+
+        쓰기는 이미 끝났으므로 지우지 못해도 되돌리지 않고, 남은 자리를 `경로 (사유)`로 돌려준다.
+        """
+        left: list[str] = []
         for aside in self._aside:
-            _remove_entry(aside)
+            try:
+                _remove_entry(aside)
+            except Exception as err:  # 남은 자리는 경고로 알리고 나머지도 지운다
+                left.append(f"{aside} ({_system_error_code(err) or str(err)})")
+        return left
 
 
-def _git_init(root: str, journal: _ApplyJournal, warnings: list[str]) -> bool:
-    """적용의 첫 쓰기 `git init -q`. 실패하면 경고를 더하고 False(다른 쓰기는 하지 않는다).
+# _git_init 결과: failed=git init 실패(다른 쓰기 없음), exact=되돌리면 .git이 원래대로, partial=기존 .git 안의 변경은 되돌리지 못함
+GitInitResult = Literal["failed", "exact", "partial"]
 
-    성공하면 이번에 생긴 `.git`(이미 있던 빈 `.git`이면 그 안에 새로 생긴 항목)을 일지에 적는다.
+
+def _git_init(root: str, journal: _ApplyJournal, warnings: list[str]) -> GitInitResult:
+    """적용의 첫 쓰기 `git init -q`(계획이 링크 `.git`은 막았으므로 `.git`은 없거나 실제 디렉터리다).
+
+    실패하면 경고를 더하고 "failed"다. 다른 쓰기는 하지 않고, 이번 실행 전에 없던 `.git`이 생겼으면 지운다.
+    이번 실행 전부터 있던 `.git`(HEAD 없는)은 손대지 않는다.
+    성공하면 되돌리기를 일지에 적는다: 새 `.git`은 통째로, 기존 `.git`은 그 안에 새로 생긴 항목만.
+    기존 `.git`이 비어 있지 않았으면 그 안의 기존 항목을 git init이 바꾼 것은 되돌리지 못하므로 "partial"이다.
     """
     git_dir = os.path.join(root, GIT_DIR)
     st = _lstat(git_dir)
@@ -1027,32 +1076,41 @@ def _git_init(root: str, journal: _ApplyJournal, warnings: list[str]) -> bool:
     try:
         r = subprocess.run(["git", "init", "-q"], cwd=root, stdin=subprocess.DEVNULL, capture_output=True)
     except OSError:
-        failure: str | None = GIT_UNAVAILABLE
-    else:
-        failure = None if r.returncode == 0 else _git_init_failed(r.returncode, trim(decode_utf8(r.stderr)))
-    if failure is not None:
-        warnings.append(failure)
-        if st is None and _present(git_dir):
-            warnings.append(GIT_LEFTOVER)
-        return False
+        warnings.append(GIT_UNAVAILABLE)
+        return "failed"
+    if r.returncode != 0:
+        warnings.append(_git_init_failed(r.returncode, trim(decode_utf8(r.stderr))))
+        if st is not None:
+            warnings.append(GIT_KEPT)
+        elif _present(git_dir):
+            try:
+                _remove_entry(git_dir)
+                warnings.append(GIT_REMOVED)
+            except OSError as err:
+                warnings.append(_git_leftover(_system_error_code(err) or str(err)))
+        return "failed"
     if st is None:
         journal.created(git_dir)
-    elif before is not None:
-        for name in os.listdir(git_dir):
-            if name not in before:
-                journal.created(os.path.join(git_dir, name))
-    return True
+        return "exact"
+    if before is None:
+        return "partial"
+    for name in os.listdir(git_dir):
+        if name not in before:
+            journal.created(os.path.join(git_dir, name))
+    return "exact" if len(before) == 0 else "partial"
 
 
 def _apply_plan(b: _Built, now: str, symlink: Symlink | None) -> Literal["git-init", "apply-failed"] | None:
-    """계획대로 쓴다. git init이 실패하면 쓰기 0으로 "git-init", 그 뒤 쓰기가 시스템 오류로 실패하면 쓴 것을 모두 되돌리고 "apply-failed".
+    """계획대로 쓴다. git init이 실패하면 다른 쓰기 없이 "git-init", 그 뒤 쓰기가 시스템 오류로 실패하면 쓴 것을 되돌리고 "apply-failed".
 
-    둘 다 사유를 warnings에 더한다. 시스템 오류가 아닌 실패는 되돌린 뒤 그대로 던진다. 성공하면 None.
+    둘 다 사유를 warnings에 더한다. 시스템 오류가 아닌 실패는 되돌린 뒤 그대로 던진다.
+    성공하면 None이다. 옮겨 둔 옛 자리를 지우지 못했으면 그 경로를 warnings에 더하고 그래도 성공이다.
     """
     plan = b["plan"]
     root = plan["root"]
     journal = _ApplyJournal(root)
-    if plan["git_init"] and not _git_init(root, journal, plan["warnings"]):
+    git: GitInitResult = _git_init(root, journal, plan["warnings"]) if plan["git_init"] else "exact"
+    if git == "failed":
         return "git-init"
     modes: list[tuple[LinkItem, Literal["symlink", "copy"]]] = []
     label = ""
@@ -1109,9 +1167,10 @@ def _apply_plan(b: _Built, now: str, symlink: Symlink | None) -> Literal["git-in
         code = _system_error_code(err)
         if code is None:
             raise
-        plan["warnings"].append(_apply_failed(label, code))
+        plan["warnings"].append(_apply_failed(label, code, git == "exact"))
         return "apply-failed"
-    journal.commit()
+    for entry in journal.commit():
+        plan["warnings"].append(_aside_left(entry))
     for link, mode in modes:
         link["mode"] = mode
     return None
@@ -1121,8 +1180,8 @@ def init_from_answers(root: str, answers_file: str, *, apply: bool, now: str,
                       symlink: Symlink | None = None) -> InitPlan:
     """응답 파일로 초기화 계획을 세우고, apply이고 막힘(blocked)이 없으면 적용한다.
 
-    막힘이 있으면 아무것도 쓰지 않고 계획만 돌려준다(applied=False). 적용 중 git init이 실패하면 blocked="git-init"(쓰기 0),
-    다른 쓰기가 실패하면 쓴 것을 모두 되돌리고 blocked="apply-failed"다. CLI는 --apply인데 막히면 exit 1.
+    막힘이 있으면 아무것도 쓰지 않고 계획만 돌려준다(applied=False). 적용 중 git init이 실패하면 blocked="git-init"(다른 쓰기 없음),
+    다른 쓰기가 시스템 오류로 실패하면 쓴 것을 되돌리고 blocked="apply-failed"다. CLI는 --apply인데 막히면 exit 1.
     symlink는 테스트 주입용 심볼릭링크 생성 함수(기본 os.symlink 디렉터리 링크)다.
     """
     built = _build(root, answers_file)

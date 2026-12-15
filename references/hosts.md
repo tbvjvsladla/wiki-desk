@@ -33,6 +33,8 @@ wiki-desk의 CLI·계약·위키 형식은 호스트와 무관하게 같다. 호
   SOURCE="/absolute/path/to/wiki-desk"     # 이 저장소를 받은 폴더(git clone)
   VERSION="v3.4.0-py"
   PROJECT="/absolute/path/to/project"      # 설치할 프로젝트 루트
+  case "$PROJECT" in /*) ;; *) PROJECT="$PWD/$PROJECT" ;; esac   # 상대 경로도 절대 경로로(상위 경로 확인이 / 에서 끝난다)
+  if [ -d "$PROJECT" ]; then PROJECT=$(cd "$PROJECT" && pwd -P); fi
   LINKS=".claude/skills/wiki-desk"         # Claude Code. Codex·agy는 ".agents/skills/wiki-desk". 여럿이면 공백으로 나열
   CANON="$PROJECT/skills/wiki-desk"
   if [ -e "$CANON" ] || [ -L "$CANON" ]; then
@@ -84,10 +86,10 @@ wiki-desk의 CLI·계약·위키 형식은 호스트와 무관하게 같다. 호
 ## 상위 동명 스킬과 git 루트
 하네스는 작업 폴더 밖의 스킬·지침도 함께 발견할 수 있다. 예를 들어 Codex는 저장소 루트까지 올라가며 `.agents/skills`를 찾는다. 프로젝트가 다른 저장소 안에 있으면 상위 폴더의 `wiki-desk`가 이 프로젝트의 것 대신 불릴 수 있다.
 
-- 설치 블록은 첫 하네스 세션 전에 같은 판정으로 자체 git 루트 여부(`확인:`/`권장:`)와 상위 폴더의 같은 이름 스킬(`보고:`)을 출력한다. 자체 git 루트가 아니면 로컬 `git init`을 추천만 한다([설치](#설치--정본과-링크만-만든다)).
+- 설치 블록은 첫 하네스 세션 전에 같은 판정(심볼릭 링크 `.git`은 따라가 판정)으로 자체 git 루트 여부(`확인:`/`권장:`)와 상위 폴더의 같은 이름 스킬(`보고:`)을 출력한다. 자체 git 루트가 아니면 로컬 `git init`을 추천만 한다([설치](#설치--정본과-링크만-만든다)).
 - 초기화 계획은 상위 폴더의 같은 이름 스킬을 `parent_skills`·`warnings`로 항상 보고한다.
 - 초기화 ①의 추천은 프로젝트가 자체 git 저장소가 아니면 로컬 `git init`을 하는 것이다(강제하지 않는다).
-- 자체 git 저장소는 루트의 `.git`이 파일(worktree·submodule)이거나 `HEAD`가 있는 디렉터리인 경우다. sandbox가 보여 주는 빈 `.git`은 저장소가 아니다. sandbox가 `.git` 생성을 막으면 초기화는 아무것도 쓰지 않고 멈춘다([init.md](init.md#계획--확인--적용)).
+- 자체 git 저장소는 루트의 `.git`이 파일(worktree·submodule)이거나 `HEAD`가 있는 디렉터리인 경우다. sandbox가 보여 주는 빈 `.git`은 저장소가 아니다. `.git`이 심볼릭 링크면 링크를 따라가 판정하고, 저장소가 아닌 곳을 가리키면 초기화는 링크 대상에 `git init`하지 않고 멈춘다. sandbox가 `.git` 생성을 막으면 초기화는 다른 쓰기 없이 멈춘다([init.md](init.md#계획--확인--적용)).
 - 상위 스킬이 보고되면 세션을 프로젝트 루트에서 시작하고, 호출된 스킬의 경로가 이 프로젝트의 `skills/wiki-desk`(또는 그 링크)인지 확인한다.
 
 ## 권한

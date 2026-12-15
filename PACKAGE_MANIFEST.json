@@ -30,9 +30,9 @@
     },
     {
       "path": "README.md",
-      "bytes": 31927,
+      "bytes": 32599,
       "mode": "0644",
-      "sha256": "0fa400c85343cea097f62c286ab56f7b4a5949eb43aeede576573891b5c9005f"
+      "sha256": "307a086c7eb00f1f3eb3f08892c9506dce17806b134c4c958472c7f649d5fc3c"
     },
     {
       "path": "SKILL.md",
@@ -204,21 +204,21 @@
     },
     {
       "path": "references/hosts.md",
-      "bytes": 13715,
+      "bytes": 14136,
       "mode": "0644",
-      "sha256": "7199231f7b34c926dfad50d06c2b692b843bdb486bbc83ced92e75ffa1c1dd7c"
+      "sha256": "4495cb5200eb682866964946f27bb58ce269f3cd993d48f17ff5403b52ac3372"
     },
     {
       "path": "references/init.md",
-      "bytes": 19256,
+      "bytes": 20606,
       "mode": "0644",
-      "sha256": "7772e349d44b56f1b0eab6f16a8795a01b46129c126c70b7a4b909a4de242db6"
+      "sha256": "dbcf0b41c5d42480a9430a85426d0ce99d7412d2aa8158e673580317eeeaee8d"
     },
     {
       "path": "references/installation.md",
-      "bytes": 5421,
+      "bytes": 5775,
       "mode": "0644",
-      "sha256": "05e18b903796f2105516a01329bd158d8d159c4f3d6ac62e8fe79bb855642198"
+      "sha256": "729f7cec02bcabf3ac9ee550861998f26ac78b7309c3a1a905136e61d5d0a7ab"
     },
     {
       "path": "references/maintenance.md",
@@ -294,9 +294,9 @@
     },
     {
       "path": "src/init.py",
-      "bytes": 52276,
+      "bytes": 55813,
       "mode": "0644",
-      "sha256": "407584daea685dc4be5b2ec96d6135734bc979b7c6f63bad7f5e147276cc3c9a"
+      "sha256": "0034a89e658c58702e6322b4d7fc7d0c7303cf4586846efc29bb2c05bc0c17b4"
     },
     {
       "path": "src/jscompat.py",
@@ -462,9 +462,9 @@
     },
     {
       "path": "tests/test_init.py",
-      "bytes": 37131,
+      "bytes": 44810,
       "mode": "0644",
-      "sha256": "c383f4a7a03b2e92f90fdb8b560602d4171d94466d8ee1e49024c1aa3bae75ee"
+      "sha256": "5b859425f28f1bfb5bcf7a829fbc3538550bd05ad6e334d1d02229725c760c3b"
     },
     {
       "path": "tests/test_jscompat.py",
@@ -510,9 +510,9 @@
     },
     {
       "path": "tests/test_skill_doc.py",
-      "bytes": 8984,
+      "bytes": 10256,
       "mode": "0644",
-      "sha256": "f5b3ed1793e2a820e47d3b174f7b308690ae8dd5b2c59d165c871cfc1da14f2f"
+      "sha256": "9ff2ba6594378af5adb4b7e5ae2b31c938027615726b3da6f1b4911ea4960d44"
     },
     {
       "path": "tests/test_tokenize.py",
