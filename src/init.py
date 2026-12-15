@@ -597,6 +597,7 @@ def _git_state(root: str) -> str:
     자체 저장소는 `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리다.
     설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정하고,
     따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
+    `HEAD` 자리에 무언가 있으나 따라가면 없는 경우(끊긴 링크)도 따라갈 수 없음이다.
     빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
     """
     git_dir = os.path.join(root, GIT_DIR)
@@ -613,10 +614,14 @@ def _git_state(root: str) -> str:
         return "repo"
     if not stat.S_ISDIR(st.st_mode):
         return not_repo
+    head = os.path.join(git_dir, GIT_HEAD)
+    unfollowable = "link" if not_repo == "link" else "unreadable"
     try:
-        return not_repo if _stat(os.path.join(git_dir, GIT_HEAD)) is None else "repo"
+        if _stat(head) is not None:
+            return "repo"
+        return not_repo if _lstat(head) is None else unfollowable
     except OSError:
-        return "link" if not_repo == "link" else "unreadable"
+        return unfollowable
 
 
 def _git_link(root: str) -> bool:

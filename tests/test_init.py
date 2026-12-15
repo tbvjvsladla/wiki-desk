@@ -681,6 +681,18 @@ class ApplyFailureScopeTest(_InitCase):
         self.assertIsNone(other["blocked"])
         self.assertIn("자체 git 저장소가 아니다(git init을 하지 않았다)", other["warnings"])
 
+    def test_dangling_git_head_is_not_repo(self):
+        """실제 .git 안의 HEAD가 끊긴 링크면(lstat엔 있고 따라가면 없음) 저장소가 아니다: blocked(git-init)·GIT_HEAD_UNREADABLE, root=2는 진행"""
+        os.mkdir(os.path.join(self.root, ".git"))
+        os.symlink("nowhere", os.path.join(self.root, ".git", "HEAD"))
+        p = self.plan(RECOMMENDED)
+        self.assertIs(p["git_init"], False)
+        self.assertEqual(p["blocked"], "git-init")
+        self.assertIn(GIT_HEAD_UNREADABLE, p["warnings"])
+        other = self.plan(answers_with({"root": {"choice": 2}}))
+        self.assertIsNone(other["blocked"])
+        self.assertIn("자체 git 저장소가 아니다(git init을 하지 않았다)", other["warnings"])
+
     @unittest.skipIf(IS_ROOT, "root는 읽기 전용 권한을 무시한다")
     def test_aside_cleanup_failure_still_applied(self):
         """적용이 끝난 뒤 옮겨 둔 옛 스킬을 지우지 못하면 applied·남은 경로 경고·CLI exit 0"""
