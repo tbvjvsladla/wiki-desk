@@ -533,6 +533,37 @@ describe("적용 실패의 범위", () => {
     assert.equal(plan(answersWith({ root: { choice: 2 } })).blocked, null);
   });
 
+  test("따라갈 수 없는 링크 .git(순환 ELOOP·중간 경로가 파일 ENOTDIR)은 저장소가 아니다: blocked(git-init)·GIT_LINK, root=2는 진행", () => {
+    const file = path.join(tmp, "plain-file");
+    fs.writeFileSync(file, "x\n");
+    for (const target of [".git", path.join(file, "sub")]) {
+      fs.symlinkSync(target, path.join(root, ".git"));
+      const p = plan(RECOMMENDED);
+      assert.equal(p.git_init, false, target);
+      assert.equal(p.blocked, "git-init", target);
+      assert.ok(p.warnings.includes(GIT_LINK), p.warnings.join("\n"));
+      const other = plan(answersWith({ root: { choice: 2 } }));
+      assert.equal(other.blocked, null, target);
+      assert.ok(other.warnings.includes("자체 git 저장소가 아니다(git init을 하지 않았다)"), other.warnings.join("\n"));
+      fs.unlinkSync(path.join(root, ".git"));
+    }
+  });
+
+  test("읽을 수 없는 곳을 가리키는 링크 .git(EACCES)은 저장소가 아니다: blocked(git-init)·GIT_LINK", { skip: IS_ROOT && "root는 읽기 전용 권한을 무시한다" }, () => {
+    const locked = path.join(tmp, "locked");
+    fs.mkdirSync(path.join(locked, "inner"), { recursive: true });
+    fs.symlinkSync(path.join(locked, "inner"), path.join(root, ".git"));
+    fs.chmodSync(locked, 0o000);
+    try {
+      const p = plan(RECOMMENDED);
+      assert.equal(p.git_init, false);
+      assert.equal(p.blocked, "git-init");
+      assert.ok(p.warnings.includes(GIT_LINK), p.warnings.join("\n"));
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+
   test("적용이 끝난 뒤 옮겨 둔 옛 스킬을 지우지 못하면 applied·남은 경로 경고·CLI exit 0", { skip: IS_ROOT && "root는 읽기 전용 권한을 무시한다" }, () => {
     put("skills/wiki-desk/package.json", JSON.stringify({ version: "0.0.1" }));
     put("skills/wiki-desk/locked/f", "x\n");

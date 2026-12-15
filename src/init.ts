@@ -376,13 +376,19 @@ function copyTree(src: string, dest: string): void {
 /**
  * 자체 git 저장소인지: `.git`이 파일(worktree·submodule의 gitdir 포인터)이거나 `HEAD`가 있는 디렉터리.
  * 설치 블록(`[ -f .git ] || [ -e .git/HEAD ]`)과 같게 심볼릭 링크는 따라가 판정한다.
+ * 링크 `.git`을 따라가다 난 시스템 오류(순환·권한·중간 경로가 파일 등)는 종류와 관계없이 저장소가 아니다.
  * 빈 `.git`(sandbox가 읽기 전용으로 막아 둔 자리 등)은 저장소가 아니다.
  */
 function ownGitRepo(root: string): boolean {
-  const st = fs.statSync(path.join(root, GIT_DIR), { throwIfNoEntry: false });
-  if (st === undefined) return false;
-  if (st.isFile()) return true;
-  return st.isDirectory() && fs.statSync(path.join(root, GIT_DIR, GIT_HEAD), { throwIfNoEntry: false }) !== undefined;
+  try {
+    const st = fs.statSync(path.join(root, GIT_DIR), { throwIfNoEntry: false });
+    if (st === undefined) return false;
+    if (st.isFile()) return true;
+    return st.isDirectory() && fs.statSync(path.join(root, GIT_DIR, GIT_HEAD), { throwIfNoEntry: false }) !== undefined;
+  } catch (err) {
+    if (systemErrorCode(err) !== null && gitLink(root)) return false;
+    throw err;
+  }
 }
 
 /** `.git`이 심볼릭 링크인지(링크 대상에는 git init하지 않는다) */
