@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { isSafeRelative, isBelow, canonicalRoot, resolveInside, readRegular } from "./fs-safety.ts";
 import { buildAliasMap, FILENAME_GROUPS } from "./mapping.ts";
-import type { AuthorityClass, Contract } from "./types.ts";
+import type { AuthorityClass, AuthorityRule, Contract } from "./types.ts";
 import { GLOSSARY_FILE } from "./glossary.ts";
 
 /** types.ts `Contract.wiki_dir` 리터럴과 동일. 서로 교정하지 않는다. */
@@ -35,6 +35,7 @@ export const REQUIRED = ["schema_version", "project_name", "wiki_dir", "source_r
   "source_suffixes", "authority_rules", "fallback", "copy_policy", "frontmatter_aliases",
   "filename_pattern", "layout", "search"] as const;
 const FIELD_BOOST_KEYS = ["title", "heading", "meta", "body"] as const;
+const RRF_WEIGHT_KEYS = ["bm25", "graph", "temporal"] as const;
 const POSITIVE_REALS = ["bm25_k1", "bm25_b", "authority_weight"] as const;
 const POSITIVE_INTEGERS = ["span_max_lines", "result_limit", "spans_per_result"] as const;
 /**
@@ -82,7 +83,23 @@ function hasBlockedPart(rel: string): boolean {
 function authorityClass(v: unknown, label: string, withPattern: boolean): void {
   if (!isObj(v)) fail(label, "객체 필요");
   // glob도 프로젝트 상대경로 규칙을 그대로 따른다('*'는 segment 안의 일반 문자)
-  if (withPattern) relativePath(v["pattern"], `${label}.pattern`);
+  if (withPattern) {
+    relativePath(v["pattern"], `${label}.pattern`);
+    if (v["guide"] !== undefined) {
+      const guide = relativePath(v["guide"], `${label}.guide`);
+      if (hasBlockedPart(guide)) fail(`${label}.guide`, `제어·생성·비밀 경로는 가이드가 될 수 없다: ${guide}`);
+    }
+    if (v["required_frontmatter"] !== undefined) {
+      for (const [i, item] of uniqueList(v["required_frontmatter"], `${label}.required_frontmatter`, 0).entries()) {
+        nonEmptyString(item, `${label}.required_frontmatter[${i}]`);
+      }
+    }
+    if (v["required_headings"] !== undefined) {
+      for (const [i, item] of uniqueList(v["required_headings"], `${label}.required_headings`, 0).entries()) {
+        nonEmptyString(item, `${label}.required_headings[${i}]`);
+      }
+    }
+  }
   nonEmptyString(v["document_type"], `${label}.document_type`);
   nonEmptyString(v["role"], `${label}.role`);
   if (!Number.isInteger(v["authority_rank"])) fail(`${label}.authority_rank`, "정수 필요");
@@ -90,6 +107,11 @@ function authorityClass(v: unknown, label: string, withPattern: boolean): void {
 
 function positiveFinite(v: unknown, label: string): number {
   if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) fail(label, "유한한 양수 필요");
+  return v;
+}
+
+function nonNegativeFinite(v: unknown, label: string): number {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) fail(label, "유한한 비음수 필요");
   return v;
 }
 
@@ -184,6 +206,27 @@ export function validateContract(raw: unknown): Contract {
   if (!isObj(boost)) fail("search.field_boost", "객체 필요");
   for (const key of FIELD_BOOST_KEYS) positiveFinite(boost[key], `search.field_boost.${key}`);
 
+  if (search["rrf_enabled"] !== undefined && typeof search["rrf_enabled"] !== "boolean") {
+    fail("search.rrf_enabled", "true/false 필요");
+  }
+  if (search["rrf_k"] !== undefined && !Number.isInteger(positiveFinite(search["rrf_k"], "search.rrf_k"))) {
+    fail("search.rrf_k", "양의 정수 필요");
+  }
+  if (search["rrf_weights"] !== undefined) {
+    const rw = search["rrf_weights"];
+    if (!isObj(rw)) fail("search.rrf_weights", "객체 필요");
+    for (const key of RRF_WEIGHT_KEYS) nonNegativeFinite(rw[key], `search.rrf_weights.${key}`);
+  }
+  if (search["rrf_arm_cap"] !== undefined && !(Number.isInteger(search["rrf_arm_cap"]) && (search["rrf_arm_cap"] as number) >= 0)) {
+    fail("search.rrf_arm_cap", "0 이상 정수 필요");
+  }
+  if (search["graph_seed_k"] !== undefined && !Number.isInteger(positiveFinite(search["graph_seed_k"], "search.graph_seed_k"))) {
+    fail("search.graph_seed_k", "양의 정수 필요");
+  }
+  if (search["temporal_half_life_days"] !== undefined) {
+    positiveFinite(search["temporal_half_life_days"], "search.temporal_half_life_days");
+  }
+
   // 알 수 없는 확장 키 포함 전체 보존, 호출자 원본과 분리.
   return structuredClone(raw) as Contract;
 }
@@ -222,8 +265,12 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${out}$`, "u");
 }
 
+export function ruleFor(contract: Contract, rel: string): AuthorityRule | null {
+  return contract.authority_rules.find((r) => globToRegExp(r.pattern).test(rel)) ?? null;
+}
+
 export function authorityFor(contract: Contract, rel: string): AuthorityClass {
-  const rule = contract.authority_rules.find((r) => globToRegExp(r.pattern).test(rel)) ?? contract.fallback;
+  const rule = ruleFor(contract, rel) ?? contract.fallback;
   return { document_type: rule.document_type, authority_rank: rule.authority_rank, role: rule.role };
 }
 

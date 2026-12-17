@@ -1,4 +1,4 @@
-# OKF 0.2 카드 형식과 보존 규칙 (TS판)
+# OKF 0.3 카드 형식과 보존 규칙 (TS판, 0.2 하위 호환)
 
 ## 세 층의 구분
 | 층 | 위치 | 계층 |
@@ -29,13 +29,27 @@
 
 `verified`는 만들지 않는다. 실제 확인 actor·시점이 없는 확인 이력을 만들지 않는다.
 
-## OKF 0.2 MUST 준수
+## OKF 0.3 MUST 준수 (0.2 하위 호환)
 - `type`만 항상 필수. 알 수 없는 type·key·선택 필드 부재·깨진 링크·`index.md` 부재로 문서를 거부하지 않는다.
 - unknown key는 round-trip에서 보존한다.
 - `verified`의 단일 mapping은 원소 1개 리스트로 읽는다(§5.2). `generated`는 단일 mapping이며 `by` 필수.
+- **신뢰 등급과 만료(`assessTrust`/`trustTier`)**: `generated.at` 이후(`>=`)의 유효한 `verified` 이벤트만 집계해 `human-reviewed`(actor가 `human:` 접두)·`machine-confirmed`·`unverified`로 판정한다. 유효 이벤트가 없고 이전 `verified`만 남으면 `verified_stale: true`로 보고한다.
+- **라이프사이클(`status`/`superseded_by`)**: `draft`·`stable`·`deprecated`(부재 시 `stable`). `deprecated` 문서는 `query` 기본 결과에서 제외되며 `superseded_by`와 함께 `deprecated_excluded`로 안내한다.
+- **신선도(`stale_after`)**: 현재 시각이 `stale_after`를 지나면 `check`가 `okf.stale_after_expired`를 보고한다.
+- **타임스탬프 형식**: RFC 3339 date-time(명시 UTC offset `Z`/`±HH:MM`) 또는 date-only(`YYYY-MM-DD`)를 허용한다.
+- **루트 `index.md` 메타**: 번들 루트 `index.md`의 frontmatter에는 표준 키(`okf_version`, `title`, `description`, `license`)와 `x-*` 확장 키만 허용하고 보존한다.
+- **`log.md` frontmatter 금지**: OKF 0.3에서 `log.md`는 frontmatter를 둘 수 없다(`okf.log_frontmatter`). 날짜 헤딩은 `## YYYY-MM-DD`.
 - trust 메타가 없는 문서도 소비한다.
-- `log.md` 날짜 헤딩은 `YYYY-MM-DD`.
 - 예약 파일명(`index.md`, `log.md`)을 concept 용도로 쓰지 않는다.
+
+## 계약 확장 (`AuthorityRule` 및 `SearchConfig`)
+- `authority_rules[]` 선택 필드:
+  - `guide`: 역할별 작성 가이드의 프로젝트 루트 상대 경로. 파일이 없으면 `check`가 `structure.guide_missing` 보고.
+  - `required_frontmatter`: 원문 필수 frontmatter 키 목록(별칭 포함). 누락 시 `structure.missing_frontmatter`.
+  - `required_headings`: 원문 필수 ATX 헤딩 제목 목록. 누락 시 `structure.missing_headings`.
+  - `guide [문서유형]` 명령으로 계약에 등록된 가이드·필수 키·필수 헤딩을 읽기 전용으로 조회한다.
+- `search` 선택 필드(미지정 시 기본값 사용, 3.2.0~3.4.0 계약과 완전 하위 호환):
+  - `rrf_enabled`(기본 `true`), `rrf_k`(기본 `60`), `rrf_weights`(기본 `{bm25: 1.0, graph: 0.4, temporal: 0.2}`), `rrf_arm_cap`(기본 `50`), `graph_seed_k`(기본 `10`), `temporal_half_life_days`(기본 `30`).
 
 ## 경로 해석
 - 카드의 `resource`는 **프로젝트 루트 상대** 경로다. OKF bundle 상대 링크(`/topics/…`)와 혼동하지 않는다. 원문을 bundle 안으로 복사해 링크를 통과시키지 않는다.

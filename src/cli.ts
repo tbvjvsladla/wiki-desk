@@ -1,10 +1,11 @@
 // wiki-desk CLI. 사용: node <skill-dir>/src/cli.ts <명령> [옵션]  — 출력은 JSON(stdout)
 import { parseArgs } from "node:util";
-import { initWiki, syncWiki, queryWiki, readRef, treeOf, checkWiki, statusWiki, removeWiki } from "./commands.ts";
+import { initWiki, syncWiki, queryWiki, readRef, treeOf, checkWiki, statusWiki, guideWiki, removeWiki } from "./commands.ts";
 import { initFromAnswers } from "./init.ts";
 
 const USAGE = `명령: init --answers <응답 파일> [--apply] | init --contract <파일> [--apply] | sync [--apply] [--accept-removed P]... [--relocate OLD=NEW]...
-      query --terms <질의>... [--limit N] [--with-text] | read <경로:시작-끝> | tree <경로> | check | status | remove [--apply]
+      query --terms <질의>... [--limit N] [--with-text] [--type T]... [--role R]... [--status S]... [--include-deprecated] [--since DATE] [--until DATE]
+      read <경로:시작-끝> | tree <경로> | check | status | guide [문서유형] | remove [--apply]
 공통: --root <프로젝트 루트>(생략 시 현재 디렉터리)`;
 
 const { values, positionals } = parseArgs({
@@ -17,6 +18,12 @@ const { values, positionals } = parseArgs({
     terms: { type: "string", multiple: true },
     limit: { type: "string" },
     "with-text": { type: "boolean", default: false },
+    type: { type: "string", multiple: true },
+    role: { type: "string", multiple: true },
+    status: { type: "string", multiple: true },
+    "include-deprecated": { type: "boolean", default: false },
+    since: { type: "string" },
+    until: { type: "string" },
     "accept-removed": { type: "string", multiple: true },
     relocate: { type: "string", multiple: true },
   },
@@ -48,11 +55,21 @@ const run: Record<string, () => unknown> = {
     acceptRemoved: values["accept-removed"] ?? [],
     relocate: (values.relocate ?? []).map(pair),
   }),
-  query: () => queryWiki(root, values.terms ?? [], limit, { withText: values["with-text"] }),
+  query: () => queryWiki(root, values.terms ?? [], limit, {
+    withText: values["with-text"],
+    types: values.type,
+    roles: values.role,
+    statuses: values.status,
+    includeDeprecated: values["include-deprecated"],
+    since: values.since,
+    until: values.until,
+    now,
+  }),
   read: () => readRef(root, need(arg, "<경로:시작-끝>")),
   tree: () => treeOf(root, need(arg, "<경로>")),
-  check: () => checkWiki(root),
+  check: () => checkWiki(root, { now }),
   status: () => statusWiki(root),
+  guide: () => guideWiki(root, arg),
   remove: () => removeWiki(root, { apply: values.apply }),
 };
 const name = need(cmd, "<명령>");

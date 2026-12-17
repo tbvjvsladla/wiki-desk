@@ -1,7 +1,8 @@
 // 원문 frontmatter → OKF 포인터 카드 매핑. 값은 원문 복사만 하며 생성·요약하지 않는다.
 import { isDeepStrictEqual } from "node:util";
-import type { AuthorityClass, Card, Contract, Frontmatter, SourceDoc } from "./types.ts";
+import type { AuthorityClass, AuthorityRule, Card, Contract, Frontmatter, SourceDoc } from "./types.ts";
 import { ISO_DATETIME_OFFSET_RE } from "./okf.ts";
+import { scanLines } from "./tree.ts";
 
 // 카드 최상위 슬롯으로 올라가는 정본 키(별칭은 계약 frontmatter_aliases가 정한다)
 const TITLE_KEY = "title";
@@ -121,6 +122,49 @@ function readTags(v: unknown): { tags: string[]; problem: string | null } {
   return { tags, problem: bad.length === 0 ? null : `tags 원소가 문자열이 아님: ${bad.map((t) => JSON.stringify(t)).join(", ")}` };
 }
 
+export type StructureCheck = {
+  missingFrontmatter: string[];
+  missingHeadings: string[];
+};
+
+function isMissingValue(v: unknown): boolean {
+  return v === undefined || v === null || (typeof v === "string" && v.trim() === "");
+}
+
+function frontmatterValue(key: string, data: Record<string, unknown>, mapped: MappedFrontmatter): unknown {
+  if (key === TITLE_KEY) return mapped.title;
+  if (key === DESCRIPTION_KEY) return mapped.description;
+  if (key === DOC_TYPE_KEY) return mapped.docType;
+  if (Object.prototype.hasOwnProperty.call(mapped.source_meta, key)) return mapped.source_meta[key];
+  if (Object.prototype.hasOwnProperty.call(data, key)) return data[key];
+  return undefined;
+}
+
+/** 역할별 계약(required_frontmatter·required_headings) 충족 여부를 원문 변경 없이 검사한다. */
+export function checkStructure(
+  text: string,
+  fm: Frontmatter,
+  mapped: MappedFrontmatter,
+  rule: AuthorityRule | null,
+): StructureCheck {
+  if (rule === null) return { missingFrontmatter: [], missingHeadings: [] };
+  const reqFm = rule.required_frontmatter ?? [];
+  const reqHeadings = rule.required_headings ?? [];
+  if (reqFm.length === 0 && reqHeadings.length === 0) return { missingFrontmatter: [], missingHeadings: [] };
+
+  const missingFrontmatter = fm.kind !== "ok"
+    ? [...reqFm]
+    : reqFm.filter((key) => isMissingValue(frontmatterValue(key, fm.data, mapped)));
+
+  let missingHeadings: string[] = [];
+  if (reqHeadings.length > 0) {
+    const { headings } = scanLines(text.split(/\r?\n/), fm.bodyStartLine);
+    const present = new Set([...headings.values()].map((h) => h.title));
+    missingHeadings = reqHeadings.filter((req) => !present.has(req.trim()));
+  }
+  return { missingFrontmatter, missingHeadings };
+}
+
 export function buildCard(
   src: SourceDoc,
   fm: Frontmatter,
@@ -128,6 +172,7 @@ export function buildCard(
   authority: AuthorityClass,
   nowIso: string,
   decodeError: string | null,
+  rule: AuthorityRule | null = null,
 ): Card {
   if (!ISO_DATETIME_OFFSET_RE.test(nowIso)) throw new Error(`nowIso는 UTC offset 포함 ISO 8601이어야 함: ${nowIso}`);
   const inferred = inferFromPath(src.path, contract.filename_pattern);
@@ -141,6 +186,9 @@ export function buildCard(
   const mapped = mapFrontmatter(data, contract.frontmatter_aliases);
   for (const key of mapped.conflicts) reasons.push(`frontmatter 키 충돌(원형은 source_meta_unknown): ${key}`);
   for (const key of mapped.blanks) reasons.push(`frontmatter 값이 비어 있음: ${key}`);
+  const structure = checkStructure(src.text, fm, mapped, rule);
+  if (structure.missingFrontmatter.length > 0) reasons.push(`필수 frontmatter 누락: ${structure.missingFrontmatter.join(", ")}`);
+  if (structure.missingHeadings.length > 0) reasons.push(`필수 헤딩 누락: ${structure.missingHeadings.join(", ")}`);
   // tags는 별칭 등록 여부와 무관: 등록됐으면 source_meta(별칭 흡수 결과), 아니면 원문 키
   const sourceTags = readTags(Object.prototype.hasOwnProperty.call(mapped.source_meta, TAGS_KEY) ? mapped.source_meta[TAGS_KEY] : data[TAGS_KEY]);
   if (sourceTags.problem !== null) reasons.push(sourceTags.problem);

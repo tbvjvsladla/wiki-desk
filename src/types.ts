@@ -27,7 +27,19 @@ export type Contract = {
 };
 
 export type AuthorityClass = { document_type: string; authority_rank: number; role: string };
-export type AuthorityRule = AuthorityClass & { pattern: string };
+export type AuthorityRule = AuthorityClass & {
+  pattern: string;
+  /** 역할별 작성 가이드의 프로젝트 루트 상대 경로 */
+  guide?: string;
+  /** 필수 frontmatter 키 목록(정본·별칭 모두 인정) */
+  required_frontmatter?: string[];
+  /** 필수 ATX 헤딩 제목 목록(trim 후 정확 일치) */
+  required_headings?: string[];
+};
+
+export type RrfWeights = { bm25: number; graph: number; temporal: number };
+
+export type DeprecatedNotice = { path: string; superseded_by: string | null };
 
 export type SearchConfig = {
   bm25_k1: number;
@@ -44,6 +56,18 @@ export type SearchConfig = {
   related_max: number;
   /** 둘째 이후 구간은 아직 덮지 않은 질의 그룹을 우선 */
   span_group_coverage: boolean;
+  /** RRF 다중 신호 융합 사용 여부(기본 true; false면 BM25 단일 순위) */
+  rrf_enabled?: boolean;
+  /** RRF 순위 평활 상수 k(양의 정수, 기본 60) */
+  rrf_k?: number;
+  /** RRF arm별 가중치(유한한 비음수, 기본 { bm25: 1.0, graph: 0.4, temporal: 0.2 }) */
+  rrf_weights?: RrfWeights;
+  /** RRF 융합 전 arm별 후보 절단 상한(0 이상 정수, 기본 50, 0이면 절단 없음) */
+  rrf_arm_cap?: number;
+  /** 1-hop 그래프 확장 시드 문서 수(양의 정수, 기본 10) */
+  graph_seed_k?: number;
+  /** 시간 근접도 지수 감쇠 반감기(일, 유한한 양수, 기본 30) */
+  temporal_half_life_days?: number;
 };
 
 /** 원문 1건(불변) */
@@ -71,7 +95,7 @@ export type HeadingNode = {
   children: HeadingNode[];
 };
 
-/** OKF 0.2 포인터 카드(파싱된 형태) */
+/** OKF 0.3 포인터 카드(파싱된 형태, 0.2 하위 호환) */
 export type Card = {
   type: string;
   title: string | null;
@@ -118,10 +142,39 @@ export type QueryResult = {
   /** 구간 밖에서 질의 토큰이 나온 줄의 인용 가능한 ref(`path:N-N`, 줄 순서, 최대 search.match_lines_max개) */
   match_lines: string[];
   spans: Span[];
+  /** deprecated 문서가 명시적으로 반환될 때만 포함 */
+  status?: string;
+  superseded_by?: string;
 };
 
 export type CheckIssue = {
-  code: string; // okf.* (okf.ts) · card.missing · card.orphan · card.stale · card.invalid · card.unrecognized
+  // okf.* (okf.ts) · card.missing · card.orphan · card.stale · card.invalid · card.unrecognized
+  // structure.missing_frontmatter · structure.missing_headings · structure.guide_missing
+  code: string;
   path: string;
   detail: string;
+};
+
+export type TrustTier = "unverified" | "machine-confirmed" | "human-reviewed";
+
+export type TrustAssessment = {
+  tier: TrustTier;
+  current: number;
+  stale: number;
+  verified_stale: boolean;
+};
+
+export type KnownStatus = "draft" | "stable" | "deprecated";
+
+export type LifecycleStatus = {
+  status: KnownStatus | "unknown";
+  raw: unknown;
+  is_current: boolean;
+  superseded_by: string | null;
+};
+
+export type Freshness = {
+  stale: boolean;
+  stale_after: string | null;
+  reason: "expired" | "malformed" | null;
 };

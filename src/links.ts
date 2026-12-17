@@ -5,7 +5,14 @@
 // 연결은 원문에서 매 질의 다시 계산한다(카드 형식 불변, 원문 외 저장 없음).
 
 /** 연결 계산 입력 1건. date = 파일명 YYMMDDHH(없으면 null) */
-export type LinkDoc = { path: string; date: string | null; title: string; lines: string[] };
+export type LinkDoc = {
+  path: string;
+  date: string | null;
+  title: string;
+  lines: string[];
+  taskId?: string | null;
+  relatedRefs?: string[];
+};
 export type RelatedReason = "later_same_identifier" | "refers_to" | "referred_by" | "same_cycle";
 export type Related = { path: string; date: string | null; title: string; reason: RelatedReason; via: string; shared?: string[] };
 export type LinkIndex = {
@@ -17,6 +24,8 @@ export type LinkIndex = {
   refsIn: Map<string, Set<string>>;
   cycleDocs: Map<string, Set<string>>;
   docCycles: Map<string, Set<string>>;
+  taskDocs: Map<string, Set<string>>;
+  docTask: Map<string, string>;
 };
 
 // 식별자 길이 범위: 2글자 이하는 우연 일치, 60자 초과는 문장·해시 조각
@@ -103,30 +112,63 @@ const push = (m: Map<string, Set<string>>, k: string, v: string): void => {
 
 export function buildLinkIndex(docs: LinkDoc[]): LinkIndex {
   const paths = docs.map((d) => d.path);
+  const pathSet = new Set(paths);
   const stems = stemMap(paths);
+  const baseMap = new Map<string, string[]>();
+  for (const p of paths) {
+    const b = basename(p);
+    const list = baseMap.get(b);
+    if (list === undefined) baseMap.set(b, [p]);
+    else list.push(p);
+  }
   const ids = new Map<string, Set<string>>();
   const allIdDocs = new Map<string, Set<string>>();
   const refsOut = new Map<string, Set<string>>();
   const refsIn = new Map<string, Set<string>>();
   const cycleDocs = new Map<string, Set<string>>();
   const docCycles = new Map<string, Set<string>>();
+  const taskDocs = new Map<string, Set<string>>();
+  const docTask = new Map<string, string>();
   for (const d of docs) {
     const own = extractIdentifiers(d.lines);
     ids.set(d.path, own);
     for (const t of own) push(allIdDocs, t, d.path);
     const refs = docRefs(d.lines, paths, stems, d.path);
+    if (d.relatedRefs !== undefined) {
+      for (const rawRef of d.relatedRefs) {
+        const ref = rawRef.trim();
+        if (ref === "") continue;
+        if (pathSet.has(ref)) {
+          if (ref !== d.path) refs.add(ref);
+        } else {
+          const byBase = baseMap.get(basename(ref));
+          if (byBase !== undefined) {
+            for (const p of byBase) if (p !== d.path) refs.add(p);
+          } else {
+            for (const m of ref.matchAll(DOC_STEM)) {
+              for (const p of stems.get(m[1]) ?? []) if (p !== d.path) refs.add(p);
+            }
+          }
+        }
+      }
+    }
     refsOut.set(d.path, refs);
     for (const r of refs) push(refsIn, r, d.path);
     const cycles = extractCycleIds(d.lines);
     docCycles.set(d.path, cycles);
     for (const c of cycles) push(cycleDocs, c, d.path);
+    if (typeof d.taskId === "string" && d.taskId.trim() !== "") {
+      const tid = d.taskId.trim();
+      docTask.set(d.path, tid);
+      push(taskDocs, tid, d.path);
+    }
   }
   const idDocs = new Map<string, Set<string>>();
   for (const [t, set] of allIdDocs) {
     const common = set.size > ID_DF_FLOOR && set.size / docs.length > ID_DF_RATIO_MAX;
     if (set.size >= 2 && !common) idDocs.set(t, set);
   }
-  return { docs: new Map(docs.map((d) => [d.path, d])), ids, idDocs, refsOut, refsIn, cycleDocs, docCycles };
+  return { docs: new Map(docs.map((d) => [d.path, d])), ids, idDocs, refsOut, refsIn, cycleDocs, docCycles, taskDocs, docTask };
 }
 
 /**
@@ -135,7 +177,13 @@ export function buildLinkIndex(docs: LinkDoc[]): LinkIndex {
  * 구간 식별자 중 질의 토큰과 같은 것이 있으면 그것만 쓴다(질의 대상과 무관한 공통 설정 키로 엮이지 않게).
  * 결과에 이미 있는 문서는 넣지 않는다.
  */
-export function relatedFor(idx: LinkIndex, hits: { path: string; spanLines: string[] }[], max: number, queryTokens: string[] = []): Related[] {
+export function relatedFor(
+  idx: LinkIndex,
+  hits: { path: string; spanLines: string[] }[],
+  max: number,
+  queryTokens: string[] = [],
+  excluded: ReadonlySet<string> = new Set(),
+): Related[] {
   const asked = new Set(queryTokens);
   if (max === 0) return [];
   const inResults = new Set(hits.map((h) => h.path));
@@ -173,7 +221,7 @@ export function relatedFor(idx: LinkIndex, hits: { path: string; spanLines: stri
   const out: Related[] = [];
   for (const r of REASON_ORDER) {
     for (const it of byReason.get(r)!) {
-      if (inResults.has(it.path) || seen.has(it.path)) continue;
+      if (inResults.has(it.path) || seen.has(it.path) || excluded.has(it.path)) continue;
       seen.add(it.path);
       out.push(it);
       if (out.length === max) return out;

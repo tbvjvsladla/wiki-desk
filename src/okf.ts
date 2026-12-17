@@ -1,30 +1,72 @@
-// OKF 0.2 규칙 검사·무손실 왕복·포인터 카드 렌더/파싱. 원문은 읽기만 한다.
-import type { Card, CheckIssue } from "./types.ts";
+// OKF 0.3 규칙 검사·무손실 왕복·포인터 카드 렌더/파싱(0.2 하위 호환). 원문은 읽기만 한다.
+import type { Card, CheckIssue, Freshness, KnownStatus, LifecycleStatus, TrustAssessment, TrustTier } from "./types.ts";
 import { bodyText, emitYaml, splitFrontmatter } from "./frontmatter.ts";
+
+export type { Freshness, KnownStatus, LifecycleStatus, TrustAssessment, TrustTier };
 
 // §3.1 예약 파일명
 const INDEX_FILE = "index.md";
 const LOG_FILE = "log.md";
-// §8: 번들 루트 index.md에 허용되는 유일한 frontmatter 키(§12)
-const ROOT_INDEX_KEYS = new Set(["okf_version"]);
+// §8.1: 번들 루트 index.md에 허용되는 표준 frontmatter 키(x- 확장 키는 별도 허용)
+const ROOT_INDEX_KEYS = new Set(["okf_version", "title", "description", "license"]);
+const EXTENSION_PREFIX = "x-";
 // §10.2: runtime이 필수인 type
 const ATTESTED_TYPE = "Attested Computation";
 // §7 actor: 사람 확인은 `human:` 접두
 const HUMAN_PREFIX = "human:";
+// §5.4 표준 라이프사이클 상태
+const KNOWN_STATUSES = new Set<string>(["draft", "stable", "deprecated"]);
 // §9 로그 날짜 헤딩(ATX 2단계)
 const LOG_HEADING_RE = /^##[ \t]+(.*?)[ \t]*#*[ \t]*$/;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
-// OKF §5: 명시 UTC offset을 가진 ISO 8601 datetime
+// OKF §5: 명시 UTC offset을 가진 RFC 3339 date-time
 export const ISO_DATETIME_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
-
-export type TrustTier = "unverified" | "machine-confirmed" | "human-reviewed";
+const ISO_DATETIME_PARTS_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|([+-])(\d{2}):(\d{2}))$/;
 
 const isMapping = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const nonEmptyString = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const isAbsent = (v: unknown): boolean =>
+  v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 const issue = (code: string, path: string, detail: string): CheckIssue => ({ code, path, detail });
 const baseName = (rel: string): string => rel.slice(rel.lastIndexOf("/") + 1);
+
+/** §8.1: 루트 index.md frontmatter에 허용되는 키(표준 번들 메타 + x- 확장 키). */
+export function isAllowedRootIndexKey(key: string): boolean {
+  return ROOT_INDEX_KEYS.has(key) || key.startsWith(EXTENSION_PREFIX);
+}
+
+/** §5: RFC 3339 date-time(명시 offset) 또는 date-only(YYYY-MM-DD → UTC 00:00:00Z)를 epoch ms로 파싱. 유효하지 않으면 null. */
+export function parseOkfTimestamp(v: unknown): number | null {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.getTime();
+  if (typeof v !== "string") return null;
+  const dm = ISO_DATE_RE.exec(v);
+  if (dm !== null) {
+    if (!validIsoDate(v)) return null;
+    return Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
+  }
+  const dtm = ISO_DATETIME_PARTS_RE.exec(v);
+  if (dtm === null) return null;
+  const [, datePart, hhStr, mmStr, ssStr, tz, , offHStr, offMStr] = dtm;
+  if (!validIsoDate(datePart)) return null;
+  const hh = Number(hhStr);
+  const mm = Number(mmStr);
+  const ss = Number(ssStr);
+  if (hh > 23 || mm > 59 || ss > 59) return null;
+  if (tz !== "Z") {
+    const offH = Number(offHStr);
+    const offM = Number(offMStr);
+    if (offH > 23 || offM > 59) return null;
+  }
+  const ms = Date.parse(v);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** §5: 유효한 OKF 타임스탬프(RFC 3339 date-time 또는 YYYY-MM-DD)인지 검사. */
+export function isOkfTimestamp(v: unknown): boolean {
+  return parseOkfTimestamp(v) !== null;
+}
 
 /** §5.2: verified 이벤트 목록. bare mapping은 1원소 리스트, 부재는 빈 리스트. */
 export function verifiedEvents(data: Record<string, unknown>): unknown[] {
@@ -33,12 +75,60 @@ export function verifiedEvents(data: Record<string, unknown>): unknown[] {
   return Array.isArray(v) ? [...v] : [v];
 }
 
+/** §5.2·§5.3: generated.at 대비 현재 유효한 verified 이벤트만 집계해 신뢰 등급과 만료 여부를 판정한다. */
+export function assessTrust(data: Record<string, unknown>): TrustAssessment {
+  const valid: { by: string; atMs: number }[] = [];
+  for (const e of verifiedEvents(data)) {
+    if (!isMapping(e) || !nonEmptyString(e.by)) continue;
+    const atMs = parseOkfTimestamp(e.at);
+    if (atMs !== null) valid.push({ by: e.by, atMs });
+  }
+  const gen = data.generated;
+  let current = valid;
+  let staleCount = 0;
+  if (isMapping(gen) && !isAbsent(gen.at)) {
+    const genAt = parseOkfTimestamp(gen.at);
+    if (genAt === null) return { tier: "unverified", current: 0, stale: 0, verified_stale: false };
+    current = valid.filter((e) => e.atMs >= genAt);
+    staleCount = valid.length - current.length;
+  }
+  const verified_stale = current.length === 0 && staleCount > 0;
+  const tier: TrustTier = current.length === 0
+    ? "unverified"
+    : current.some((e) => e.by.startsWith(HUMAN_PREFIX))
+      ? "human-reviewed"
+      : "machine-confirmed";
+  return { tier, current: current.length, stale: staleCount, verified_stale };
+}
+
 /** §5.3: 신뢰 계층(권고 신호, 접근 제어 아님). */
 export function trustTier(data: Record<string, unknown>): TrustTier {
-  const events = verifiedEvents(data);
-  if (events.length === 0) return "unverified";
-  const human = events.some((e) => isMapping(e) && typeof e.by === "string" && e.by.startsWith(HUMAN_PREFIX));
-  return human ? "human-reviewed" : "machine-confirmed";
+  return assessTrust(data).tier;
+}
+
+/** §5.4: concept 라이프사이클 상태 판정. status 부재는 stable로 본다. */
+export function lifecycleOf(data: Record<string, unknown>): LifecycleStatus {
+  const raw = data.status;
+  if (isAbsent(raw)) return { status: "stable", raw: undefined, is_current: true, superseded_by: null };
+  if (typeof raw === "string" && KNOWN_STATUSES.has(raw)) {
+    const status = raw as KnownStatus;
+    const superseded_by = status === "deprecated" && nonEmptyString(data.superseded_by) ? data.superseded_by : null;
+    return { status, raw, is_current: status === "stable", superseded_by };
+  }
+  return { status: "unknown", raw, is_current: false, superseded_by: null };
+}
+
+/** §5.5: stale_after 기준 신선도 판정. nowMs >= staleMs이면 만료(expired). */
+export function freshnessOf(data: Record<string, unknown>, now: string | number): Freshness {
+  const raw = data.stale_after;
+  if (isAbsent(raw)) return { stale: false, stale_after: null, reason: null };
+  const staleMs = parseOkfTimestamp(raw);
+  if (staleMs === null) return { stale: true, stale_after: String(raw), reason: "malformed" };
+  const nowMs = typeof now === "number" ? (Number.isFinite(now) ? now : null) : parseOkfTimestamp(now);
+  if (nowMs === null) throw new Error(`유효하지 않은 기준 시각(now): ${String(now)}`);
+  const staleAfter = raw instanceof Date ? raw.toISOString() : (raw as string);
+  if (nowMs >= staleMs) return { stale: true, stale_after: staleAfter, reason: "expired" };
+  return { stale: false, stale_after: staleAfter, reason: null };
 }
 
 function validIsoDate(s: string): boolean {
@@ -72,16 +162,28 @@ function level2Headings(body: string): string[] {
 function checkIndex(rel: string, data: Record<string, unknown> | null): CheckIssue[] {
   if (data === null) return [];
   const isRoot = !rel.includes("/");
-  const extra = Object.keys(data).filter((k) => !(isRoot && ROOT_INDEX_KEYS.has(k)));
+  const extra = Object.keys(data).filter((k) => !(isRoot && isAllowedRootIndexKey(k)));
   return extra.length === 0
     ? []
     : [issue("okf.index_frontmatter", rel, `index.md frontmatter 금지 키: ${extra.join(", ")}`)];
 }
 
-function checkLog(rel: string, body: string): CheckIssue[] {
-  return level2Headings(body)
-    .filter((h) => !validIsoDate(h))
-    .map((h) => issue("okf.log_date", rel, `로그 날짜 헤딩은 YYYY-MM-DD여야 함: ${h}`));
+function checkLog(rel: string, data: Record<string, unknown> | null, body: string): CheckIssue[] {
+  const out: CheckIssue[] = [];
+  if (data !== null) out.push(issue("okf.log_frontmatter", rel, "log.md는 frontmatter를 가질 수 없음"));
+  for (const h of level2Headings(body)) {
+    if (!validIsoDate(h)) out.push(issue("okf.log_date", rel, `로그 날짜 헤딩은 YYYY-MM-DD여야 함: ${h}`));
+  }
+  return out;
+}
+
+function checkUsageWindow(out: CheckIssue[], rel: string, uw: unknown, prefix: string): void {
+  if (!isMapping(uw)) return;
+  for (const key of ["from", "to"] as const) {
+    if (!isAbsent(uw[key]) && !isOkfTimestamp(uw[key])) {
+      out.push(issue("okf.timestamp_invalid", rel, `${prefix}.${key}은 RFC 3339 타임스탬프 또는 YYYY-MM-DD여야 함`));
+    }
+  }
 }
 
 function checkFamilies(rel: string, data: Record<string, unknown>): CheckIssue[] {
@@ -90,15 +192,39 @@ function checkFamilies(rel: string, data: Record<string, unknown>): CheckIssue[]
   if ("generated" in data) {
     const g = data.generated;
     if (!isMapping(g) || !nonEmptyString(g.by)) out.push(issue("okf.generated_by", rel, "generated.by(actor) 필수"));
+    if (isMapping(g) && !isAbsent(g.at) && !isOkfTimestamp(g.at)) {
+      out.push(issue("okf.timestamp_invalid", rel, "generated.at은 RFC 3339 타임스탬프 또는 YYYY-MM-DD여야 함"));
+    }
   }
   verifiedEvents(data).forEach((e, i) => {
-    if (!isMapping(e) || !nonEmptyString(e.by)) out.push(issue("okf.verified_by", rel, `verified[${i}].by(actor) 필수`));
+    if (!isMapping(e)) {
+      out.push(issue("okf.verified_by", rel, `verified[${i}].by(actor) 필수`));
+      return;
+    }
+    if (!nonEmptyString(e.by)) out.push(issue("okf.verified_by", rel, `verified[${i}].by(actor) 필수`));
+    if (!isOkfTimestamp(e.at)) out.push(issue("okf.verified_at", rel, `verified[${i}].at은 RFC 3339 타임스탬프 또는 YYYY-MM-DD여야 함`));
   });
+  if (assessTrust(data).verified_stale) {
+    out.push(issue("okf.verified_stale", rel, "모든 verified 이벤트가 generated.at보다 이전임(재확인 필요)"));
+  }
+  if (lifecycleOf(data).status === "unknown") {
+    out.push(issue("okf.status_unknown", rel, `알 수 없는 status 값: ${String(data.status)}`));
+  }
+  if (!isAbsent(data.stale_after) && !isOkfTimestamp(data.stale_after)) {
+    out.push(issue("okf.stale_after_invalid", rel, "stale_after는 RFC 3339 타임스탬프 또는 YYYY-MM-DD여야 함"));
+  }
+  checkUsageWindow(out, rel, data.usage_window, "usage_window");
   if ("sources" in data) {
     const sources = data.sources;
     if (!Array.isArray(sources)) out.push(issue("okf.sources_shape", rel, "sources는 리스트여야 함"));
     else sources.forEach((s, i) => {
       if (!isMapping(s) || !nonEmptyString(s.resource)) out.push(issue("okf.source_resource", rel, `sources[${i}].resource 필수`));
+      if (isMapping(s)) {
+        if (!isAbsent(s.last_modified) && !isOkfTimestamp(s.last_modified)) {
+          out.push(issue("okf.timestamp_invalid", rel, `sources[${i}].last_modified는 RFC 3339 타임스탬프 또는 YYYY-MM-DD여야 함`));
+        }
+        checkUsageWindow(out, rel, s.usage_window, `sources[${i}].usage_window`);
+      }
     });
   }
   if (data.type === ATTESTED_TYPE && !nonEmptyString(data.runtime)) {
@@ -107,14 +233,14 @@ function checkFamilies(rel: string, data: Record<string, unknown>): CheckIssue[]
   return out;
 }
 
-/** OKF 0.2 규칙 검사. unknown 키·type, 선택 필드 부재, 깨진 링크는 문제로 보지 않는다. */
+/** OKF 0.3 규칙 검사(0.2 하위 호환). unknown 키·type, 선택 필드 부재, 깨진 링크는 문제로 보지 않는다. */
 export function checkConcept(text: string, rel: string): CheckIssue[] {
   const fm = splitFrontmatter(text);
   if (fm.kind === "error") return [issue("okf.frontmatter_parse", rel, fm.error)];
   const data = fm.kind === "ok" ? fm.data : null;
   const name = baseName(rel);
   if (name === INDEX_FILE) return checkIndex(rel, data);
-  if (name === LOG_FILE) return checkLog(rel, bodyText(text, fm));
+  if (name === LOG_FILE) return checkLog(rel, data, bodyText(text, fm));
   if (data === null) return [issue("okf.missing_frontmatter", rel, "concept 문서는 YAML frontmatter 필요")];
   return checkFamilies(rel, data);
 }
@@ -150,7 +276,6 @@ const isString = (v: unknown): boolean => typeof v === "string";
 const isStringOrNull = (v: unknown): boolean => v === null || isString(v);
 const isStringList = (v: unknown): boolean => Array.isArray(v) && v.every(isString);
 const isBoolean = (v: unknown): boolean => typeof v === "boolean";
-const isIsoOffset = (v: unknown): boolean => typeof v === "string" && ISO_DATETIME_OFFSET_RE.test(v);
 
 type Shape = [key: string, ok: (v: unknown) => boolean][];
 
@@ -159,7 +284,7 @@ const CARD_SHAPE: Shape = [
   ["tags", isStringList], ["generated", isMapping], ["authority", isMapping], ["source_meta", isMapping],
   ["source_meta_unknown", isMapping], ["needs_review", isBoolean], ["review_reasons", isStringList], ["source_sha256", nonEmptyString],
 ];
-const GENERATED_SHAPE: Shape = [["by", nonEmptyString], ["at", isIsoOffset]];
+const GENERATED_SHAPE: Shape = [["by", nonEmptyString], ["at", isOkfTimestamp]];
 const AUTHORITY_SHAPE: Shape = [["document_type", nonEmptyString], ["authority_rank", Number.isSafeInteger], ["role", nonEmptyString]];
 
 /** 형식에 어긋난 첫 키(prefix 포함). 모두 맞으면 null. */

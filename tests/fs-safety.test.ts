@@ -72,7 +72,7 @@ function modeOf(rel: string): number {
 
 describe("safeRelative", () => {
   test("탈출·비정규 경로를 거부한다", () => {
-    const bad = ["", ".", "..", "../outside", "a/../../b", "/etc/passwd", "a//b", "a/./b",
+    const bad = ["", ".", "..", "../outside", "a/../../b", "/abs/outside/file", "a//b", "a/./b",
       "a/", "a\\b", "C:/escape", "nul\x00name", "tab\tname", "del\x7fname"];
     for (const rel of bad) assert.throws(() => safeRelative(rel), /안전하지 않은 상대경로/, rel);
   });

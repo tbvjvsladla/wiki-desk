@@ -147,3 +147,18 @@ test("findSpans span_group_coverage: 같은 그룹만 덮는 두 블록 대신 �
   assert.deepEqual(off, [1, 4]);
   assert.deepEqual(on, [1, 6]);
 });
+
+test("findSpans: SearchConfig의 RRF·temporal 확장 필드가 있어도 기존 구간 선택과 동일하다", () => {
+  const tree = headingTree(LINES, 4);
+  const base = findSpans(DOC, tree, weights("임베딩 차원"), CFG);
+  const extended = findSpans(DOC, tree, weights("임베딩 차원"), {
+    ...CFG,
+    rrf_enabled: true,
+    rrf_k: 60,
+    rrf_weights: { bm25: 1, graph: 0.4, temporal: 0.2 },
+    rrf_arm_cap: 50,
+    graph_seed_k: 10,
+    temporal_half_life_days: 30,
+  });
+  assert.deepEqual(extended, base);
+});

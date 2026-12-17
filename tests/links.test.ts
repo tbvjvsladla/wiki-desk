@@ -75,3 +75,31 @@ test("relatedFor: 질의 토큰과 같은 식별자가 구간에 있으면 그 �
   const all = relatedFor(idx, hit, 10, ["설정"]).filter((r) => r.reason === "later_same_identifier").map((r) => r.path).sort();
   assert.deepEqual(all, ["docs/devlog/devlog_26050200_b.md", "docs/devlog/devlog_26050300_c.md"]);
 });
+
+test("buildLinkIndex: task_id 공유와 relatedRefs(상대경로·basename·줄기)를 추출하고 excluded를 반영한다", () => {
+  const docs: LinkDoc[] = [
+    { path: "docs/plan/plan_26100101_설계.md", date: "26100101", title: "설계", lines: ["본문"], taskId: "task-9", relatedRefs: ["devlog_26100102_결과.md", "docs/plan/plan_26100101_설계.md"] },
+    { path: "docs/devlog/devlog_26100102_결과.md", date: "26100102", title: "결과", lines: ["본문"], taskId: "task-9", relatedRefs: ["plan_26100101"] },
+    { path: "docs/request/request_26100103_요청.md", date: "26100103", title: "요청", lines: ["본문"], relatedRefs: ["docs/plan/plan_26100101_설계.md"] },
+  ];
+  const idx = buildLinkIndex(docs);
+  assert.equal(idx.docTask.get("docs/plan/plan_26100101_설계.md"), "task-9");
+  assert.deepEqual([...(idx.taskDocs.get("task-9") ?? [])].sort(), [
+    "docs/devlog/devlog_26100102_결과.md",
+    "docs/plan/plan_26100101_설계.md",
+  ]);
+  assert.deepEqual([...(idx.refsOut.get("docs/plan/plan_26100101_설계.md") ?? [])], ["docs/devlog/devlog_26100102_결과.md"]);
+  assert.deepEqual([...(idx.refsOut.get("docs/devlog/devlog_26100102_결과.md") ?? [])], ["docs/plan/plan_26100101_설계.md"]);
+  assert.deepEqual([...(idx.refsIn.get("docs/plan/plan_26100101_설계.md") ?? [])].sort(), [
+    "docs/devlog/devlog_26100102_결과.md",
+    "docs/request/request_26100103_요청.md",
+  ]);
+  const rel = relatedFor(
+    idx,
+    [{ path: "docs/plan/plan_26100101_설계.md", spanLines: [] }],
+    10,
+    [],
+    new Set(["docs/devlog/devlog_26100102_결과.md"]),
+  );
+  assert.deepEqual(rel.map((r) => r.path), ["docs/request/request_26100103_요청.md"]);
+});

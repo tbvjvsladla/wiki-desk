@@ -16,19 +16,41 @@
       "pattern": "docs/reports/**",
       "document_type": "report",
       "authority_rank": 90,
-      "role": "result-report"
+      "role": "result-report",
+      "guide": "docs/reports/guide.md",
+      "required_frontmatter": [
+        "title",
+        "status",
+        "created"
+      ],
+      "required_headings": [
+        "Summary",
+        "Evidence"
+      ]
     },
     {
       "pattern": "docs/decisions/**",
       "document_type": "decision",
       "authority_rank": 70,
-      "role": "decision-record"
+      "role": "decision-record",
+      "guide": "docs/decisions/guide.md",
+      "required_frontmatter": [
+        "title",
+        "status",
+        "created"
+      ]
     },
     {
       "pattern": "docs/plans/**",
       "document_type": "plan",
       "authority_rank": 40,
-      "role": "intent"
+      "role": "intent",
+      "guide": "docs/plans/guide.md",
+      "required_frontmatter": [
+        "title",
+        "status",
+        "created"
+      ]
     }
   ],
   "fallback": {
@@ -63,6 +85,16 @@
     "spans_per_result": 2,
     "match_lines_max": 20,
     "related_max": 5,
-    "span_group_coverage": true
+    "span_group_coverage": true,
+    "rrf_enabled": true,
+    "rrf_k": 60,
+    "rrf_weights": {
+      "bm25": 1.0,
+      "graph": 0.4,
+      "temporal": 0.2
+    },
+    "rrf_arm_cap": 50,
+    "graph_seed_k": 10,
+    "temporal_half_life_days": 30
   }
 }

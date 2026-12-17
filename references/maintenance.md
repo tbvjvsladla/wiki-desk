@@ -3,9 +3,10 @@
 ## 작업별 최소 범위
 | 작업 | 범위 | 자동으로 추가하지 않을 것 |
 |---|---|---|
-| 질의 | 색인 후보 → 근거 구간 원문 | 전체 재검토·sync·제품 재실행 |
+| 질의(`query`) | RRF(BM25 + 1-hop 링크 + 시간 근접도) 후보 → 근거 구간 원문(`deprecated` 기본 제외) | 전체 재검토·sync·제품 재실행 |
+| 가이드(`guide`) | 계약 `authority_rules`의 가이드 경로·필수 메타·헤딩 읽기 전용 조회 | 가이드 수정·원문 생성 |
 | 입고(`sync`) | 계약 source 범위와 기존 카드 대조 | 원문 복사·합의 밖 경로 확장 |
-| `check` | bundle 전체 Markdown + 카드↔원문 대응 | 원문 수정·권위 재정의 |
+| `check` | bundle 전체 Markdown + 카드↔원문 대응 + OKF 0.3·계약 구조 규칙(`structure.*`) | 원문 수정·권위 재정의 |
 
 ## 색인 캐시
 - `<wiki_dir>/<cache_dir>/`의 역색인은 카드·원문에서 파생된다. 원문 sha256이 바뀐 문서만 다시 색인하며, 질의 때 자동으로 갱신된다. 카드가 아니므로 `--apply` 대상이 아니다.
@@ -31,7 +32,8 @@
 | 사람 키 | 카드 frontmatter에 사람이 키를 도구 출력 형식 그대로 더함(주석·다른 따옴표 없음) | 원문이 바뀔 때만 sync가 갱신하며 키를 도구 키 뒤에 다시 씀. remove는 보존하고 소유 기록을 남김 |
 | 재확인 | 사람 확인 `verified`가 있는 카드의 원문이 바뀜 | sync가 카드를 그대로 두고 `reverify`로 보고(check는 stale). 해소: `verified`를 보관·삭제 → `sync --apply` → 새 원문 확인 후 `verified` 재기록 |
 | 보호 | 그 밖에 사람이 고친 카드(본문·카드 키) | sync가 덮어쓰지 않고 `protected`로 보고 — 수정분을 옮긴 뒤 카드를 지우고 `sync --apply`로 재생성 |
-| invalid | 카드 형식 오류 | check는 `card.invalid`, query는 `invalid_cards`로 보고하고 계속 |
+| invalid | 카드 형식 오류 또는 OKF 0.3 위반(`okf.log_frontmatter`, `okf.stale_after_expired` 등) | check는 `card.invalid`·`okf.*`, query는 `invalid_cards`로 보고하고 계속 |
+| 구조 누락 | 계약 `authority_rules`의 `guide` 부재 또는 원문 필수 frontmatter·헤딩 누락 | check가 `structure.guide_missing`·`structure.missing_frontmatter`·`structure.missing_headings` 보고(`guide [문서유형]`으로 규칙 확인) |
 | 고아 | 카드는 있는데 원문 없음 | accept-removed / relocate로 명시 조정 |
 
 ## 실패 처리

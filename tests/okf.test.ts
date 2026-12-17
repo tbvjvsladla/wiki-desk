@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkConcept, parseCard, renderCard, roundTrip, trustTier, tryParseCard, verifiedEvents } from "../src/okf.ts";
+import {
+  assessTrust, checkConcept, freshnessOf, isOkfTimestamp, lifecycleOf,
+  parseCard, parseOkfTimestamp, renderCard, roundTrip, trustTier, tryParseCard, verifiedEvents,
+} from "../src/okf.ts";
 import { bodyText, parseYaml, splitFrontmatter } from "../src/frontmatter.ts";
 import type { Card, Frontmatter } from "../src/types.ts";
 
@@ -14,17 +17,20 @@ const okData = (fm: Frontmatter): Record<string, unknown> => {
 // OKF 0.2 예시 번들 픽스처(출처: tests/fixtures/okf/ATTRIBUTION.md)
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/okf/${name}`, import.meta.url), "utf8");
 const FIXTURES: [string, string][] = [
-  ["acme_index.md", "index.md"],
-  ["acme_log.md", "log.md"],
-  ["acme_revenue.md", "metrics/revenue.md"],
-  ["acme_revenue_ytd.md", "computations/revenue-ytd.md"],
-  ["ga4_purchasers.md", "references/metrics/purchasers.md"],
-  ["so_content_licenses.md", "references/content_licenses.md"],
+  ["acme_index.md.fixture", "index.md"],
+  ["acme_log.md.fixture", "log.md"],
+  ["acme_revenue.md.fixture", "metrics/revenue.md"],
+  ["acme_revenue_ytd.md.fixture", "computations/revenue-ytd.md"],
+  ["ga4_purchasers.md.fixture", "references/metrics/purchasers.md"],
+  ["so_content_licenses.md.fixture", "references/content_licenses.md"],
 ];
 const codes = (text: string, rel: string): string[] => checkConcept(text, rel).map((i) => i.code);
 
-test("OKF 예시 번들 픽스처 6건은 문제 없음", () => {
-  for (const [file, rel] of FIXTURES) assert.deepEqual(checkConcept(fixture(file), rel), [], file);
+test("OKF 예시 번들 픽스처 6건: v0.2 acme_log.md는 frontmatter 금지(okf.log_frontmatter), 나머지 5건은 문제 없음", () => {
+  for (const [file, rel] of FIXTURES) {
+    const expected = file === "acme_log.md.fixture" ? ["okf.log_frontmatter"] : [];
+    assert.deepEqual(codes(fixture(file), rel), expected, file);
+  }
 });
 
 // §4.1 "type: A short string ... # REQUIRED" / §11-2 "Every frontmatter block contains a non-empty `type` field."
@@ -85,7 +91,7 @@ test("roundTrip: 예시 번들 전부 의미 동등 + 본문 동일, frontmatter
     assert.deepEqual(b.kind === "ok" ? b.data : b, a.kind === "ok" ? a.data : a, file);
     assert.equal(bodyText(out, b), bodyText(text, a), file);
   }
-  const plain = fixture("acme_index.md");
+  const plain = fixture("acme_index.md.fixture");
   assert.equal(roundTrip(plain), plain);
 });
 
@@ -96,7 +102,7 @@ test("roundTrip: frontmatter 파싱 불가·닫힘 없음이면 throw(원문을 
 
 // §10.3 "The agent MAY only supply values for the declared parameters; it MUST NOT author or edit the computation."
 test("§10.3 MUST NOT edit the computation: Attested Computation 본문 fence는 바이트 그대로", () => {
-  const text = fixture("acme_revenue_ytd.md");
+  const text = fixture("acme_revenue_ytd.md.fixture");
   const out = roundTrip(text);
   const fence = /```sql\n[\s\S]*?```/.exec(text)?.[0];
   assert.ok(fence !== undefined);
@@ -149,7 +155,7 @@ test("§5.3·§7 trust tier는 human: 접두로 판정", () => {
     trustTier(parseYaml("verified:\n  - { by: process:n, at: 2026-06-26T02:00:00Z }\n  - { by: human:a, at: 2026-06-25T09:00:00Z }")),
     "human-reviewed",
   );
-  assert.equal(trustTier(parseYaml(fixture("acme_revenue.md").split("---\n")[1])), "human-reviewed");
+  assert.equal(trustTier(parseYaml(fixture("acme_revenue.md.fixture").split("---\n")[1])), "human-reviewed");
 });
 
 // §6.1 "Consumers MUST tolerate broken links" / §11 "Broken cross-links." "Missing `index.md` files."
@@ -283,4 +289,128 @@ test("parseCard·renderCard: CARD_KEYS 밖 최상위 키는 extra로 원형·순
 
 test("renderCard: extra 키가 카드 키와 겹치면 throw", () => {
   assert.throws(() => renderCard({ ...CARD, extra: { type: "x" } }), /extra 키가 카드 키와 겹침: type/);
+});
+
+// OKF v0.3
+
+test("OKF v0.3 §5 parseOkfTimestamp·isOkfTimestamp: RFC 3339 date-time 및 YYYY-MM-DD 검증", () => {
+  assert.equal(parseOkfTimestamp("2026-10-14T00:00:00Z"), Date.UTC(2026, 9, 14, 0, 0, 0));
+  assert.equal(parseOkfTimestamp("2026-10-14T09:00:00+09:00"), Date.UTC(2026, 9, 14, 0, 0, 0));
+  assert.equal(parseOkfTimestamp("2026-10-14T00:00:00.500Z"), Date.UTC(2026, 9, 14, 0, 0, 0, 500));
+  assert.equal(parseOkfTimestamp("2026-10-14"), Date.UTC(2026, 9, 14, 0, 0, 0));
+  assert.equal(parseOkfTimestamp(new Date("2026-10-14T00:00:00Z")), Date.UTC(2026, 9, 14, 0, 0, 0));
+  for (const bad of [
+    "2026-10-14T09:00:00",
+    "2026-02-30",
+    "2026-02-30T00:00:00Z",
+    "2026-10-14T25:00:00Z",
+    "2026-10-14T23:60:00Z",
+    "2026-10-14T23:59:60Z",
+    "2026-10-14T09:00:00+25:00",
+    "not-a-date",
+    new Date("invalid"),
+    12345,
+    null,
+    undefined,
+  ]) {
+    assert.equal(parseOkfTimestamp(bad), null, String(bad));
+    assert.equal(isOkfTimestamp(bad), false, String(bad));
+  }
+});
+
+test("OKF v0.3 §5.2·§5.3 assessTrust·trustTier: generated.at 대비 현재 검증 판정과 만료 경고", () => {
+  const equalBoundary = parseYaml(
+    "type: R\ngenerated: { by: process:a, at: 2026-10-14T09:00:00Z }\nverified: [{ by: human:kim, at: 2026-10-14T09:00:00Z }]",
+  );
+  assert.deepEqual(assessTrust(equalBoundary), { tier: "human-reviewed", current: 1, stale: 0, verified_stale: false });
+
+  const noGen = parseYaml("type: R\nverified: [{ by: process:nightly, at: 2026-10-14 }]");
+  assert.deepEqual(assessTrust(noGen), { tier: "machine-confirmed", current: 1, stale: 0, verified_stale: false });
+
+  const allStaleText = "---\ntype: R\ngenerated: { by: process:a, at: 2026-10-15T00:00:00Z }\nverified:\n  - { by: human:kim, at: 2026-10-14T23:59:59Z }\n---\n";
+  assert.deepEqual(assessTrust(okData(splitFrontmatter(allStaleText))), {
+    tier: "unverified", current: 0, stale: 1, verified_stale: true,
+  });
+  assert.equal(trustTier(okData(splitFrontmatter(allStaleText))), "unverified");
+  assert.deepEqual(codes(allStaleText, "a.md"), ["okf.verified_stale"]);
+
+  const mixedText = "---\ntype: R\ngenerated: { by: process:a, at: 2026-10-15T00:00:00Z }\nverified:\n  - { by: human:kim, at: 2026-10-14T00:00:00Z }\n  - { by: process:ci, at: 2026-10-15T01:00:00Z }\n---\n";
+  assert.deepEqual(assessTrust(okData(splitFrontmatter(mixedText))), {
+    tier: "machine-confirmed", current: 1, stale: 1, verified_stale: false,
+  });
+  assert.deepEqual(codes(mixedText, "a.md"), []);
+
+  const missingAt = "---\ntype: R\nverified:\n  - { by: human:kim }\n---\n";
+  assert.deepEqual(codes(missingAt, "a.md"), ["okf.verified_at"]);
+  assert.deepEqual(assessTrust(okData(splitFrontmatter(missingAt))), {
+    tier: "unverified", current: 0, stale: 0, verified_stale: false,
+  });
+
+  const badGenAt = "---\ntype: R\ngenerated: { by: process:a, at: 2026-02-30 }\nverified:\n  - { by: human:kim, at: 2026-10-15T00:00:00Z }\n---\n";
+  assert.deepEqual(codes(badGenAt, "a.md"), ["okf.timestamp_invalid"]);
+  assert.deepEqual(assessTrust(okData(splitFrontmatter(badGenAt))), {
+    tier: "unverified", current: 0, stale: 0, verified_stale: false,
+  });
+});
+
+test("OKF v0.3 §5.4 lifecycleOf: status·superseded_by 및 미지 status 경고", () => {
+  assert.deepEqual(lifecycleOf(parseYaml("type: R")), {
+    status: "stable", raw: undefined, is_current: true, superseded_by: null,
+  });
+  assert.deepEqual(lifecycleOf(parseYaml("type: R\nstatus: null")), {
+    status: "stable", raw: undefined, is_current: true, superseded_by: null,
+  });
+  assert.deepEqual(lifecycleOf(parseYaml('type: R\nstatus: ""')), {
+    status: "stable", raw: undefined, is_current: true, superseded_by: null,
+  });
+  assert.deepEqual(lifecycleOf(parseYaml("type: R\nstatus: draft\nsuperseded_by: docs/new.md")), {
+    status: "draft", raw: "draft", is_current: false, superseded_by: null,
+  });
+  assert.deepEqual(lifecycleOf(parseYaml("type: R\nstatus: deprecated\nsuperseded_by: docs/new.md")), {
+    status: "deprecated", raw: "deprecated", is_current: false, superseded_by: "docs/new.md",
+  });
+  assert.deepEqual(lifecycleOf(parseYaml("type: R\nstatus: archived")), {
+    status: "unknown", raw: "archived", is_current: false, superseded_by: null,
+  });
+  assert.deepEqual(codes("---\ntype: R\nstatus: archived\n---\n", "a.md"), ["okf.status_unknown"]);
+});
+
+test("OKF v0.3 §5.5 freshnessOf: stale_after 만료·경계값·형식 오류", () => {
+  assert.deepEqual(freshnessOf(parseYaml("type: R"), "2026-10-15T00:00:00Z"), {
+    stale: false, stale_after: null, reason: null,
+  });
+  assert.deepEqual(freshnessOf(parseYaml("type: R\nstale_after: 2026-10-15"), "2026-10-14T23:59:59Z"), {
+    stale: false, stale_after: "2026-10-15", reason: null,
+  });
+  assert.deepEqual(freshnessOf(parseYaml("type: R\nstale_after: 2026-10-15"), "2026-10-15T00:00:00Z"), {
+    stale: true, stale_after: "2026-10-15", reason: "expired",
+  });
+  assert.deepEqual(freshnessOf(parseYaml("type: R\nstale_after: 2026-10-15T09:00:00+09:00"), "2026-10-15T00:00:00Z"), {
+    stale: true, stale_after: "2026-10-15T09:00:00+09:00", reason: "expired",
+  });
+  assert.deepEqual(freshnessOf(parseYaml("type: R\nstale_after: next-week"), "2026-10-15T00:00:00Z"), {
+    stale: true, stale_after: "next-week", reason: "malformed",
+  });
+  assert.deepEqual(codes("---\ntype: R\nstale_after: next-week\n---\n", "a.md"), ["okf.stale_after_invalid"]);
+  assert.throws(() => freshnessOf(parseYaml("type: R\nstale_after: 2026-10-15"), "bad-now"), /유효하지 않은 기준 시각/);
+});
+
+test("OKF v0.3 §8.1·§9 루트 index.md 번들 메타·x- 확장 허용 및 log.md frontmatter 금지", () => {
+  const rootMeta = '---\nokf_version: "0.3"\ntitle: 프로젝트 위키\ndescription: 포인터 위키\nlicense: MIT\nx-team: core\n---\n# Index\n';
+  assert.deepEqual(checkConcept(rootMeta, "index.md"), []);
+  assert.deepEqual(codes(rootMeta, "sub/index.md"), ["okf.index_frontmatter"]);
+  assert.deepEqual(codes('---\nokf_version: "0.3"\ntype: R\n---\n# I\n', "index.md"), ["okf.index_frontmatter"]);
+  assert.deepEqual(codes("---\ntype: Log\n---\n# Log\n\n## 2026-10-14\n- ok\n", "log.md"), ["okf.log_frontmatter"]);
+  assert.deepEqual(checkConcept("# Log\n\n## 2026-10-14\n- ok\n", "log.md"), []);
+});
+
+test("OKF v0.3 타임스탬프 검사(sources.last_modified·usage_window) 및 x- 확장·v0.2 카드 하위 호환", () => {
+  const badTs = "---\ntype: R\nusage_window: { from: 2026-10-01, to: 2026-02-30 }\nsources:\n  - resource: docs/a.md\n    last_modified: 2026-10-01T12:00:00\n    usage_window: { from: bad }\n---\n";
+  assert.deepEqual(codes(badTs, "a.md"), ["okf.timestamp_invalid", "okf.timestamp_invalid", "okf.timestamp_invalid"]);
+
+  const v02CardWithExt = renderCard({ ...CARD, extra: { "x-owner": "team-a", "x-tier": 2 } });
+  const parsed = parseCard(v02CardWithExt, REL);
+  assert.deepEqual(parsed.extra, { "x-owner": "team-a", "x-tier": 2 });
+  assert.deepEqual(checkConcept(v02CardWithExt, "cards/x.md"), []);
+  assert.deepEqual(checkConcept(RENDERED, "cards/x.md"), []);
 });

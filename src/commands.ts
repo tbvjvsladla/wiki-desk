@@ -4,18 +4,31 @@
 import fs from "node:fs";
 import { isUtf8 } from "node:buffer";
 import path from "node:path";
-import type { Contract, HeadingNode, IndexDoc, QueryResult, CheckIssue, Card } from "./types.ts";
+import type { Contract, HeadingNode, IndexDoc, QueryResult, CheckIssue, Card, DeprecatedNotice } from "./types.ts";
 import { Transaction, readRegular, sha256, safeRelative, isSafeRelative, canonicalRoot, isBelow, SHA256_HEX } from "./fs-safety.ts";
 import type { Write } from "./fs-safety.ts";
-import { findContract, validateContract, authorityFor, listSources, WIKI_DIRS, CONTRACT_FILE } from "./contract.ts";
+import { findContract, validateContract, authorityFor, ruleFor, listSources, WIKI_DIRS, CONTRACT_FILE } from "./contract.ts";
 import { splitFrontmatter, emitYaml, locate, bodyText } from "./frontmatter.ts";
-import { buildCard, inferFromPath } from "./mapping.ts";
-import { renderCard, tryParseCard, checkConcept } from "./okf.ts";
+import { buildCard, checkStructure, inferFromPath, mapFrontmatter } from "./mapping.ts";
+import { renderCard, tryParseCard, checkConcept, freshnessOf, isAllowedRootIndexKey } from "./okf.ts";
 import { headingTree } from "./tree.ts";
 import { normalize, queryTokens } from "./tokenize.ts";
 import { loadOrRebuild, scoreQuery, termWeights } from "./index.ts";
 import { findSpans, matchingLines } from "./query.ts";
 import { buildLinkIndex, relatedFor } from "./links.ts";
+import {
+  DEFAULT_GRAPH_SEED_K,
+  DEFAULT_RRF_ARM_CAP,
+  DEFAULT_RRF_K,
+  DEFAULT_RRF_WEIGHTS,
+  DEFAULT_TEMPORAL_HALF_LIFE_DAYS,
+  capPerSource,
+  extractDocTimestamp,
+  graphExpandArm,
+  parseDateBound,
+  reciprocalRankFusion,
+  temporalArm,
+} from "./recall.ts";
 import { parseRef, readSpan } from "./read.ts";
 import { DEFAULT_GLOSSARY, GLOSSARY_FILE, expandTerms, extractPairs, filterCommon, filterUnambiguous, parseGlossary } from "./glossary.ts";
 
@@ -25,7 +38,7 @@ const INDEX_FILE = "index.md";
 const LOG_FILE = "log.md";
 const RECEIPT_FILE = "receipt.json";
 const INDEX_CACHE_FILE = "index.json";
-const OKF_VERSION = "0.2";
+const OKF_VERSION = "0.3";
 // OKF §5.2 사람/기계 확인 이력 키 — 확인한 내용에 묶이므로 원문이 바뀌면 옮기지 않는다
 const HUMAN_ATTESTATION_KEY = "verified";
 const LOG_HEADER = "# 위키 변경 이력\n";
@@ -177,6 +190,39 @@ function cardOwnership(w: Wiki, receipt: Receipt, rel: string): Ownership {
   return { state: "edited", text, card };
 }
 
+type IndexOwnership =
+  | { state: "absent" }
+  | { state: "owned"; text: string; meta: Record<string, unknown> }
+  | { state: "owned-with-bundle-meta"; text: string; meta: Record<string, unknown> }
+  | { state: "edited"; text: string };
+
+function frontmatterRerenderLossless(text: string, data: Record<string, unknown>): boolean {
+  const located = locate(text);
+  if (located.kind !== "found") return false;
+  const canon = new Set(emitYaml(data).split("\n"));
+  return located.raw.split("\n").every((line) => canon.has(line));
+}
+
+function indexOwnership(w: Wiki, receipt: Receipt, rel: string): IndexOwnership {
+  if (!exists(w.root, rel)) return { state: "absent" };
+  const text = readText(w.root, rel);
+  const fm = splitFrontmatter(text);
+  if (receipt.files[rel] === sha256(text)) {
+    return { state: "owned", text, meta: fm.kind === "ok" ? fm.data : { okf_version: OKF_VERSION } };
+  }
+  if (fm.kind === "ok") {
+    const keys = Object.keys(fm.data);
+    if (keys.length > 0 && keys.every(isAllowedRootIndexKey) && frontmatterRerenderLossless(text, fm.data)) {
+      const okfVer = typeof fm.data.okf_version === "string" ? fm.data.okf_version : OKF_VERSION;
+      const pureText = `---\n${emitYaml({ okf_version: okfVer })}---\n${bodyText(text, fm)}`;
+      if (sha256(pureText) === receipt.files[rel]) {
+        return { state: "owned-with-bundle-meta", text, meta: fm.data };
+      }
+    }
+  }
+  return { state: "edited", text };
+}
+
 /** 위키 생성물이 마지막 기록 이후 사람이 고쳤는가(receipt sha ≠ 현재 sha). 없는 파일은 false. */
 function userEdited(w: Wiki, receipt: Receipt, rel: string): boolean {
   if (!exists(w.root, rel)) return false;
@@ -212,7 +258,8 @@ export function initWikiBytes(root: string, raw: Buffer, label: string, opts: { 
 
 function buildFor(w: Wiki, src: string, now: string): Card {
   const s = readSource(w.root, src);
-  return buildCard({ path: src, sha256: s.sha, text: s.text }, splitFrontmatter(s.text), w.contract, authorityFor(w.contract, src), now, s.decodeError);
+  const rule = ruleFor(w.contract, src);
+  return buildCard({ path: src, sha256: s.sha, text: s.text }, splitFrontmatter(s.text), w.contract, authorityFor(w.contract, src), now, s.decodeError, rule);
 }
 
 /**
@@ -225,7 +272,7 @@ function reconcile(built: Card, prev: Card | null, prevText: string | null): { t
   return sameToolPart ? { text: prevText, changed: false } : { text: renderCard({ ...built, extra: prev.extra }), changed: true };
 }
 
-function renderIndex(w: Wiki, cards: { src: string; card: Card }[]): string {
+function renderIndex(w: Wiki, cards: { src: string; card: Card }[], meta?: Record<string, unknown>): string {
   const byType = new Map<string, { src: string; card: Card }[]>();
   for (const c of cards) {
     const list = byType.get(c.card.type);
@@ -240,7 +287,8 @@ function renderIndex(w: Wiki, cards: { src: string; card: Card }[]): string {
     });
     return `# ${t}\n\n${items.join("\n")}\n`;
   });
-  const head = `---\n${emitYaml({ okf_version: OKF_VERSION })}---\n\n`;
+  const fmData = meta !== undefined && Object.keys(meta).length > 0 ? meta : { okf_version: OKF_VERSION };
+  const head = `---\n${emitYaml(fmData)}---\n\n`;
   return head + (sections.length === 0 ? `# ${w.contract.project_name}\n\n카드 없음\n` : sections.join("\n"));
 }
 
@@ -351,11 +399,21 @@ export function syncWiki(root: string, opts: SyncOptions) {
   const ignoreRel = inWiki(w, GITIGNORE_FILE);
   if (!exists(w.root, ignoreRel)) writes.push({ rel: ignoreRel, data: gitignoreBytes(w.contract) });
   const indexRel = inWiki(w, INDEX_FILE);
-  const index = renderIndex(w, indexCards);
-  // remove 뒤에는 index.md가 없을 수 있다 → 새로 만든다
-  if (!exists(w.root, indexRel) || index !== readText(w.root, indexRel)) {
-    if (userEdited(w, receipt, indexRel)) protectedFiles.push(indexRel);
-    else writes.push({ rel: indexRel, data: Buffer.from(index) });
+  const idxOwn = indexOwnership(w, receipt, indexRel);
+  if (idxOwn.state === "edited") {
+    if (renderIndex(w, indexCards) !== idxOwn.text) protectedFiles.push(indexRel);
+  } else if (idxOwn.state === "owned-with-bundle-meta") {
+    const nextIndex = renderIndex(w, indexCards, idxOwn.meta);
+    if (nextIndex !== idxOwn.text) {
+      writes.push({ rel: indexRel, data: Buffer.from(nextIndex) });
+      const okfVer = typeof idxOwn.meta.okf_version === "string" ? idxOwn.meta.okf_version : OKF_VERSION;
+      owners.set(indexRel, sha256(renderIndex(w, indexCards, { okf_version: okfVer })));
+    }
+  } else {
+    const nextIndex = renderIndex(w, indexCards);
+    if (idxOwn.state === "absent" || nextIndex !== idxOwn.text) {
+      writes.push({ rel: indexRel, data: Buffer.from(nextIndex) });
+    }
   }
 
   if (opts.apply) {
@@ -371,7 +429,19 @@ export function syncWiki(root: string, opts: SyncOptions) {
 
 // ───────────────────────── query·read·tree ─────────────────────────
 
-type Loaded = { doc: IndexDoc; card: Card | null; invalid: boolean };
+type Loaded = {
+  doc: IndexDoc;
+  card: Card | null;
+  invalid: boolean;
+  docType: string;
+  role: string;
+  status: string | null;
+  supersededBy: string | null;
+  taskId: string | null;
+  relatedRefs: string[];
+  date: string | null;
+  timestampMs: number | null;
+};
 
 /** 메타 색인용: 중첩 값에서 스칼라만 문자열로 펼친다(null 제외) */
 function scalars(v: unknown): string[] {
@@ -381,30 +451,110 @@ function scalars(v: unknown): string[] {
   return [String(v)];
 }
 
+function metaString(key: string, ...bags: Record<string, unknown>[]): string | null {
+  for (const bag of bags) {
+    if (!Object.hasOwn(bag, key)) continue;
+    const raw = bag[key];
+    if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      if (trimmed !== "") return trimmed;
+    }
+  }
+  return null;
+}
+
+function extractRelatedRefs(sourceMeta: Record<string, unknown>, sourceMetaUnknown: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const bag of [sourceMeta, sourceMetaUnknown]) {
+    for (const [key, value] of Object.entries(bag)) {
+      if (!key.toLowerCase().startsWith("related_")) continue;
+      for (const s of scalars(value)) {
+        const trimmed = s.trim();
+        if (trimmed !== "") out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
+
+function normalizeFilterValues(values?: string[]): Set<string> {
+  const out = new Set<string>();
+  if (values === undefined) return out;
+  for (const entry of values) {
+    for (const part of entry.split(",")) {
+      const norm = part.trim().toLowerCase();
+      if (norm !== "") out.add(norm);
+    }
+  }
+  return out;
+}
+
 function loadDocs(w: Wiki): Loaded[] {
   return listSources(w.root, w.contract).map((src) => {
     const s = readSource(w.root, src);
     const rel = cardRel(w, src);
     const parsed = exists(w.root, rel) ? tryParseCard(readText(w.root, rel), rel) : null;
     const card = parsed !== null && "card" in parsed ? parsed.card : null;
+    const authority = authorityFor(w.contract, src);
+    const inferred = inferFromPath(src, w.contract.filename_pattern);
+    const date = inferred.matches ? inferred.yymmddhh : null;
+    let sourceMeta: Record<string, unknown>;
+    let sourceMetaUnknown: Record<string, unknown>;
+    let docType: string;
+    let role: string;
+    let bodyStartLine: number;
+    if (card !== null) {
+      sourceMeta = card.source_meta;
+      sourceMetaUnknown = card.source_meta_unknown;
+      docType = card.type.toLowerCase();
+      role = card.authority.role.toLowerCase();
+      // 카드가 있으면 질의에는 본문 시작 줄만 필요 — YAML 파싱 없이 구분선 위치만 찾는다
+      bodyStartLine = locate(s.text).bodyStartLine;
+    } else {
+      // 카드가 없어도(sync 전) 필터·시간·링크 메타가 동작하도록 원문 frontmatter에서 폴백 추출
+      const fm = splitFrontmatter(s.text);
+      const mapped = mapFrontmatter(fm.kind === "ok" ? fm.data : {}, w.contract.frontmatter_aliases);
+      sourceMeta = mapped.source_meta;
+      sourceMetaUnknown = mapped.source_meta_unknown;
+      docType = (mapped.docType ?? authority.document_type).toLowerCase();
+      role = authority.role.toLowerCase();
+      bodyStartLine = fm.bodyStartLine;
+    }
     // 카드 메타: type·tags·관례 키(source_meta)·미매핑 원문 키(source_meta_unknown) 값 — frontmatter에만 있는 식별자도 검색되게
     const meta = card === null ? [] : [card.type, ...card.tags, ...scalars(card.source_meta), ...scalars(card.source_meta_unknown)];
-    const inferred = inferFromPath(src, w.contract.filename_pattern);
     const title = card?.title ?? (inferred.matches ? inferred.koTitle : path.posix.basename(src));
+    const statusBags = card !== null ? [card.extra, sourceMeta, sourceMetaUnknown] : [sourceMeta, sourceMetaUnknown];
+    const rawStatus = metaString("status", ...statusBags);
     return {
       card,
       invalid: parsed !== null && "error" in parsed,
+      docType,
+      role,
+      status: rawStatus === null ? null : rawStatus.toLowerCase(),
+      supersededBy: metaString("superseded_by", ...statusBags),
+      taskId: metaString("task_id", sourceMeta, sourceMetaUnknown),
+      relatedRefs: extractRelatedRefs(sourceMeta, sourceMetaUnknown),
+      date,
+      timestampMs: extractDocTimestamp(sourceMeta, sourceMetaUnknown, date),
       doc: {
         path: src, sha256: s.sha, title, metaText: meta.join(" "),
-        // 질의에는 본문 시작 줄만 필요 — YAML 파싱 없이 구분선 위치만 찾는다
-        lines: splitLines(s.text), bodyStartLine: locate(s.text).bodyStartLine,
-        authorityRank: authorityFor(w.contract, src).authority_rank,
+        lines: splitLines(s.text), bodyStartLine,
+        authorityRank: authority.authority_rank,
       },
     };
   });
 }
 
-export type QueryOptions = { withText?: boolean };
+export type QueryOptions = {
+  withText?: boolean;
+  types?: string[];
+  roles?: string[];
+  statuses?: string[];
+  includeDeprecated?: boolean;
+  since?: string;
+  until?: string;
+  now?: string;
+};
 
 /**
  * glossary.json이 있으면 묶음(수동 + auto_extract 시 말뭉치 괄호 병기 중 모호하지 않고 일반어가 아닌 쌍)을 돌려준다.
@@ -428,6 +578,17 @@ export function queryWiki(root: string, termGroups: string[], limit?: number, op
   if (limit !== undefined && !(Number.isInteger(limit) && limit > 0)) throw new Error(`limit는 양의 정수: ${limit}`);
   const tokens = queryTokens(termGroups);
   if (tokens.length === 0) throw new Error(`질의어가 색인 가능한 토큰을 만들지 못함(1글자 영숫자·기호만): ${JSON.stringify(termGroups)}`);
+  const sinceMs = opts.since === undefined ? null : parseDateBound(opts.since, "start");
+  const untilMs = opts.until === undefined ? null : parseDateBound(opts.until, "end");
+  if (sinceMs !== null && untilMs !== null && sinceMs > untilMs) {
+    throw new Error(`--since가 --until보다 늦다: ${opts.since} > ${opts.until}`);
+  }
+  const nowMs = opts.now === undefined ? Date.now() : parseDateBound(opts.now, "start");
+  const typeSet = normalizeFilterValues(opts.types);
+  const roleSet = normalizeFilterValues(opts.roles);
+  const statusSet = normalizeFilterValues(opts.statuses);
+  const allowDeprecated = opts.includeDeprecated === true || statusSet.has("deprecated");
+
   const w = open(root);
   const started = performance.now();
   const loaded = loadDocs(w);
@@ -444,16 +605,73 @@ export function queryWiki(root: string, termGroups: string[], limit?: number, op
     tx.apply(tx.plan([{ rel: cacheFile, data: Buffer.from(json) }]));
   }
   const cfg = w.contract.search;
-  const byPath = new Map(docs.map((d) => [d.path, d]));
+  const loadedByPath = new Map(loaded.map((l) => [l.doc.path, l]));
   const weights = termWeights(index, searchTokens);
-  const dateOf = (p: string): string | null => {
-    const inf = inferFromPath(p, w.contract.filename_pattern);
-    return inf.matches ? inf.yymmddhh : null;
-  };
+
+  const nonDeprecatedFiltered = new Set<string>();
+  const allowedPaths = new Set<string>();
+  for (const l of loaded) {
+    if (typeSet.size > 0 && !typeSet.has(l.docType)) continue;
+    if (roleSet.size > 0 && !roleSet.has(l.role)) continue;
+    if (statusSet.size > 0 && (l.status === null || !statusSet.has(l.status))) continue;
+    if (sinceMs !== null || untilMs !== null) {
+      if (l.timestampMs === null) continue;
+      if (sinceMs !== null && l.timestampMs < sinceMs) continue;
+      if (untilMs !== null && l.timestampMs > untilMs) continue;
+    }
+    nonDeprecatedFiltered.add(l.doc.path);
+    if (!allowDeprecated && l.status === "deprecated") continue;
+    allowedPaths.add(l.doc.path);
+  }
+
+  const rawBm25 = scoreQuery(index, weights, cfg);
+  const deprecatedExcluded: DeprecatedNotice[] = [];
+  for (const hit of rawBm25) {
+    if (nonDeprecatedFiltered.has(hit.path) && !allowedPaths.has(hit.path)) {
+      const entry = loadedByPath.get(hit.path)!;
+      deprecatedExcluded.push({ path: hit.path, superseded_by: entry.supersededBy });
+    }
+  }
+  const bm25Filtered = rawBm25.filter((hit) => allowedPaths.has(hit.path));
+
+  // 링크 그래프(RRF 1-hop 확장 및 related 칸 공용)
+  const links = buildLinkIndex(loaded.map((l) => ({
+    path: l.doc.path,
+    date: l.date,
+    title: l.doc.title,
+    lines: l.doc.lines,
+    taskId: l.taskId,
+    relatedRefs: l.relatedRefs,
+  })));
+
+  const resultLimit = limit ?? cfg.result_limit;
+  let ranked: { path: string; score: number }[];
+  if (cfg.rrf_enabled !== false) {
+    const rrfK = cfg.rrf_k ?? DEFAULT_RRF_K;
+    const rrfWeights = cfg.rrf_weights ?? DEFAULT_RRF_WEIGHTS;
+    const armCap = cfg.rrf_arm_cap ?? DEFAULT_RRF_ARM_CAP;
+    const seedK = cfg.graph_seed_k ?? DEFAULT_GRAPH_SEED_K;
+    const halfLifeDays = cfg.temporal_half_life_days ?? DEFAULT_TEMPORAL_HALF_LIFE_DAYS;
+    const bm25Arm = capPerSource(bm25Filtered, armCap);
+    const graphArm = graphExpandArm(links, bm25Filtered, allowedPaths, searchTokens, seedK, armCap);
+    const candidatePool = new Set<string>([...bm25Arm.map((x) => x.path), ...graphArm.map((x) => x.path)]);
+    const refMs = sinceMs !== null && untilMs !== null ? (sinceMs + untilMs) / 2 : untilMs !== null ? untilMs : nowMs;
+    const timestamps = new Map(loaded.map((l) => [l.doc.path, l.timestampMs]));
+    const tempArm = temporalArm(candidatePool, timestamps, refMs, halfLifeDays, armCap);
+    ranked = reciprocalRankFusion([
+      { name: "bm25", weight: rrfWeights.bm25, results: bm25Arm },
+      { name: "graph", weight: rrfWeights.graph, results: graphArm },
+      { name: "temporal", weight: rrfWeights.temporal, results: tempArm },
+    ], rrfK).slice(0, resultLimit);
+  } else {
+    ranked = bm25Filtered.slice(0, resultLimit);
+  }
+
   // 질의 그룹별 토큰(P4b 커버리지 판정) — 확장된 그룹 포함, 색인에 있는 토큰만
   const groupTokens = (expansion === null ? termGroups : expansion.groups).map((g) => queryTokens([g]).filter((t) => weights.has(t)));
-  const results: QueryResult[] = scoreQuery(index, weights, cfg).slice(0, limit ?? cfg.result_limit).map(({ path: p, score }) => {
-    const doc = byPath.get(p)!;
+  const results: QueryResult[] = ranked.map(({ path: p, score }) => {
+    const entry = loadedByPath.get(p)!;
+    const doc = entry.doc;
     const tree = headingTree(doc.lines, doc.bodyStartLine);
     const spans = findSpans(doc, tree, weights, cfg, groupTokens);
     // 더 읽을 곳(P1a): 구간이 덮지 못한 일치 줄 — 에이전트가 '모른다' 전에 read할 범위를 고르게 한다
@@ -463,19 +681,25 @@ export function queryWiki(root: string, termGroups: string[], limit?: number, op
       // ref 형식(path:N-N)으로 낸다 — 줄 번호만 주면 에이전트가 끝 줄 없는 `path:N`으로 인용한다(2차 봉인 평가 형식 오류의 출처)
       match_lines: matchingLines(doc, weights).filter((n) => !inSpan(n)).slice(0, cfg.match_lines_max).map((n) => `${p}:${n}-${n}`),
       spans: opts.withText ? spans.map((sp) => ({ ...sp, text: readSpan(doc.lines, sp.start, sp.end) })) : spans,
+      ...(entry.status === "deprecated"
+        ? { status: entry.status, ...(entry.supersededBy === null ? {} : { superseded_by: entry.supersededBy }) }
+        : {}),
     };
   });
   // 관련·이후 문서(P2): 순위와 별도 칸. 결과 구간 원문의 식별자·명시 참조·사이클 ID로 결정론 계산
-  const links = buildLinkIndex(docs.map((d) => ({ path: d.path, date: dateOf(d.path), title: d.title, lines: d.lines })));
+  const excludedRelated = allowDeprecated
+    ? undefined
+    : new Set(loaded.filter((l) => l.status === "deprecated").map((l) => l.doc.path));
   const related = relatedFor(links, results.map((r) => ({
-    path: r.path, spanLines: r.spans.flatMap((sp) => byPath.get(r.path)!.lines.slice(sp.start - 1, sp.end)),
-  })), cfg.related_max, searchTokens);
+    path: r.path, spanLines: r.spans.flatMap((sp) => loadedByPath.get(r.path)!.doc.lines.slice(sp.start - 1, sp.end)),
+  })), cfg.related_max, searchTokens, excludedRelated);
   return {
     terms: termGroups,
     // glossary.json이 있을 때만 키를 낸다(없는 프로젝트의 출력은 이전과 같다)
     ...(expansion === null ? {} : { expanded_terms: expansion.added }),
     query_tokens: searchTokens, unmatched_tokens: searchTokens.filter((t) => !weights.has(t)),
     results, related,
+    ...(deprecatedExcluded.length === 0 ? {} : { deprecated_excluded: deprecatedExcluded }),
     stale: loaded.filter((l) => l.card !== null && l.card.source_sha256 !== l.doc.sha256).map((l) => l.doc.path),
     missing_cards: loaded.filter((l) => l.card === null && !l.invalid).map((l) => l.doc.path),
     invalid_cards: loaded.filter((l) => l.invalid).map((l) => l.doc.path),
@@ -505,9 +729,36 @@ export function treeOf(root: string, rel: string): HeadingNode[] {
 
 // ───────────────────────── check·status ─────────────────────────
 
-export function checkWiki(root: string) {
+function inspectGuideFile(root: string, rel: string): { exists: true } | { exists: false; reason: string } {
+  const parts = safeRelative(rel).split("/");
+  let cursor = root;
+  for (const [i, part] of parts.entries()) {
+    cursor = path.join(cursor, part);
+    const st = fs.lstatSync(cursor, { throwIfNoEntry: false });
+    if (st === undefined) return { exists: false, reason: "파일 없음" };
+    if (st.isSymbolicLink()) return { exists: false, reason: "심볼릭링크 거부" };
+    if (i < parts.length - 1) {
+      if (!st.isDirectory()) return { exists: false, reason: "상위 경로가 디렉터리가 아님" };
+    } else if (!st.isFile()) {
+      return { exists: false, reason: "일반 파일이 아님" };
+    }
+  }
+  const real = fs.realpathSync(cursor);
+  if (real !== root && !real.startsWith(root + path.sep)) return { exists: false, reason: "루트 밖 경로" };
+  return { exists: true };
+}
+
+export function checkWiki(root: string, opts?: { now?: string }) {
   const w = open(root);
+  const now = opts?.now ?? new Date().toISOString();
   const issues: CheckIssue[] = [];
+  for (const rule of w.contract.authority_rules) {
+    if (rule.guide === undefined) continue;
+    const g = inspectGuideFile(w.root, rule.guide);
+    if (!g.exists) {
+      issues.push({ code: "structure.guide_missing", path: rule.guide, detail: `${rule.document_type} 작성 가이드 확인 불가: ${g.reason}` });
+    }
+  }
   const skip = new Set([w.contract.layout.cache_dir]);
   for (const rel of listFiles(w.root, w.wikiDir, skip).filter((f) => f.endsWith(MD_SUFFIX))) {
     for (const i of checkConcept(readText(w.root, inWiki(w, rel)), rel)) issues.push({ ...i, path: inWiki(w, rel) });
@@ -518,16 +769,78 @@ export function checkWiki(root: string) {
   const cards = new Set(cardSources);
   let needsReview = 0;
   for (const src of sources) {
+    let srcDoc: ReturnType<typeof readSource> | null = null;
+    const getSource = () => (srcDoc ??= readSource(w.root, src));
+    const rule = ruleFor(w.contract, src);
+    const hasStructureRule = rule !== null && ((rule.required_frontmatter?.length ?? 0) > 0 || (rule.required_headings?.length ?? 0) > 0);
+    if (hasStructureRule) {
+      const s = getSource();
+      const fm = splitFrontmatter(s.text);
+      const mapped = mapFrontmatter(fm.kind === "ok" ? fm.data : {}, w.contract.frontmatter_aliases);
+      const st = checkStructure(s.text, fm, mapped, rule);
+      if (st.missingFrontmatter.length > 0) {
+        issues.push({ code: "structure.missing_frontmatter", path: src, detail: `필수 frontmatter 누락: ${st.missingFrontmatter.join(", ")}` });
+      }
+      if (st.missingHeadings.length > 0) {
+        issues.push({ code: "structure.missing_headings", path: src, detail: `필수 헤딩 누락: ${st.missingHeadings.join(", ")}` });
+      }
+    }
     if (!cards.has(src)) { issues.push({ code: "card.missing", path: src, detail: "원문은 있으나 카드 없음" }); continue; }
-    const parsed = tryParseCard(readText(w.root, cardRel(w, src)), cardRel(w, src));
+    const rel = cardRel(w, src);
+    const cardText = readText(w.root, rel);
+    const parsed = tryParseCard(cardText, rel);
     if ("error" in parsed) { issues.push({ code: "card.invalid", path: src, detail: parsed.error }); continue; }
     if (parsed.card.needs_review) needsReview++;
-    if (parsed.card.source_sha256 !== readSource(w.root, src).sha) issues.push({ code: "card.stale", path: src, detail: "원문 해시가 카드와 다름" });
+    if (parsed.card.source_sha256 !== getSource().sha) issues.push({ code: "card.stale", path: src, detail: "원문 해시가 카드와 다름" });
+    const cardFm = splitFrontmatter(cardText);
+    if (cardFm.kind === "ok") {
+      const fresh = freshnessOf(cardFm.data, now);
+      if (fresh.stale && fresh.reason === "expired") {
+        issues.push({ code: "okf.stale_after_expired", path: rel, detail: `stale_after 만료: ${fresh.stale_after} <= ${now}` });
+      }
+    }
   }
   const srcSet = new Set(sources);
   for (const c of cards) if (!srcSet.has(c)) issues.push({ code: "card.orphan", path: c, detail: "카드는 있으나 원문 없음" });
   const archived = listCards(w, w.contract.layout.archive_dir).sources.length;
   return { ok: issues.length === 0, issues, counts: { sources: sources.length, cards: cards.size, archived, needs_review: needsReview } };
+}
+
+export function guideWiki(root: string, docType?: string) {
+  const w = open(root);
+  const rules = w.contract.authority_rules.map((r) => ({
+    document_type: r.document_type,
+    role: r.role,
+    pattern: r.pattern,
+    authority_rank: r.authority_rank,
+    guide: r.guide ?? null,
+    guide_exists: r.guide === undefined ? null : inspectGuideFile(w.root, r.guide).exists,
+    required_frontmatter: r.required_frontmatter ?? [],
+    required_headings: r.required_headings ?? [],
+  }));
+  if (docType === undefined || docType === "") {
+    return {
+      project_name: w.contract.project_name,
+      wiki_dir: w.wikiDir,
+      filename_pattern: w.contract.filename_pattern,
+      frontmatter_aliases: w.contract.frontmatter_aliases,
+      rules,
+      fallback: w.contract.fallback,
+    };
+  }
+  const matched = rules.filter((r) => r.document_type === docType);
+  if (matched.length === 0) {
+    const available = [...new Set(rules.map((r) => r.document_type))];
+    throw new Error(`알 수 없는 문서유형: ${docType} (사용 가능: ${available.join(", ")})`);
+  }
+  return {
+    project_name: w.contract.project_name,
+    wiki_dir: w.wikiDir,
+    document_type: docType,
+    filename_pattern: w.contract.filename_pattern,
+    frontmatter_aliases: w.contract.frontmatter_aliases,
+    rules: matched,
+  };
 }
 
 export function statusWiki(root: string) {
@@ -556,6 +869,7 @@ export function removeWiki(root: string, opts: { apply: boolean }) {
     if (sha256(readRegular(w.root, rel)) === sha) { deletes.push(rel); continue; }
     preserved.push(rel);
     if (rel.endsWith(CARD_SUFFIX) && cardOwnership(w, receipt, rel).state === "owned-with-human-keys") remaining[rel] = sha;
+    if (rel === inWiki(w, INDEX_FILE) && indexOwnership(w, receipt, rel).state === "owned-with-bundle-meta") remaining[rel] = sha;
   }
   const cacheFile = cacheRel(w, INDEX_CACHE_FILE);
   if (exists(w.root, cacheFile)) deletes.push(cacheFile);

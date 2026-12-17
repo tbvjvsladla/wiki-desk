@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { findContract, validateContract, authorityFor, listSources, WIKI_DIRS, CONTRACT_FILE, RESERVED_WIKI_FILES, SEARCH_V32_KEYS } from "../src/contract.ts";
+import { findContract, validateContract, authorityFor, ruleFor, listSources, WIKI_DIRS, CONTRACT_FILE, RESERVED_WIKI_FILES, SEARCH_V32_KEYS } from "../src/contract.ts";
 import type { Contract } from "../src/types.ts";
 
 const FIXTURE = path.join(import.meta.dirname, "fixtures", "contract", "valid.json");
@@ -297,4 +297,117 @@ test("layout: 대소문자만 다른 디렉터리·예약 파일명도 겹침으
   const base = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
   assert.throws(() => validateContract({ ...base, layout: { cards_dir: "Cards", cache_dir: ".cache", archive_dir: "cards" } }), /겹친다/);
   assert.throws(() => validateContract({ ...base, layout: { cards_dir: "cards", cache_dir: "Index.md", archive_dir: "archive" } }), /예약 파일명/);
+});
+
+describe("AuthorityRule 구조 확장(guide·required_frontmatter·required_headings)과 ruleFor", () => {
+  test("선택 필드가 있는 유효 계약을 통과시키고 미선언 기존 계약과 하위 호환된다", () => {
+    const plain = validateContract(valid());
+    assert.equal(plain.authority_rules[0]!.guide, undefined);
+    assert.equal(plain.authority_rules[0]!.required_frontmatter, undefined);
+    assert.equal(plain.authority_rules[0]!.required_headings, undefined);
+
+    const extended = validateContract(withChange((c) => {
+      c.authority_rules[0].guide = "docs/plan/doc_gen_guide.md";
+      c.authority_rules[0].required_frontmatter = ["title", "related_plan"];
+      c.authority_rules[0].required_headings = ["배경", "결정"];
+    }));
+    assert.equal(extended.authority_rules[0]!.guide, "docs/plan/doc_gen_guide.md");
+    assert.deepEqual(extended.authority_rules[0]!.required_frontmatter, ["title", "related_plan"]);
+    assert.deepEqual(extended.authority_rules[0]!.required_headings, ["배경", "결정"]);
+  });
+
+  test("잘못된 guide(절대경로·..·:·공백·차단 경로·null·빈 문자열)를 거부한다", () => {
+    const badGuides: unknown[] = [
+      "/abs/guide.md",
+      "docs/../guide.md",
+      "C:guide.md",
+      "docs/guide:1.md",
+      " docs/guide.md",
+      "docs/guide.md ",
+      "docs/secrets/guide.md",
+      ".git/guide.md",
+      null,
+      "",
+      "   ",
+    ];
+    for (const g of badGuides) {
+      const raw = withChange((c) => { c.authority_rules[0].guide = g; });
+      assert.throws(() => validateContract(raw), /authority_rules\[0\]\.guide/, JSON.stringify(g));
+    }
+  });
+
+  test("잘못된 required_frontmatter·required_headings(배열 아님·빈 문자열·중복)를 거부한다", () => {
+    for (const field of ["required_frontmatter", "required_headings"] as const) {
+      for (const bad of ["title", null, [""], ["  "], ["a", "a"], [123]]) {
+        const raw = withChange((c) => { c.authority_rules[0][field] = bad; });
+        assert.throws(() => validateContract(raw), new RegExp(`authority_rules\\[0\\]\\.${field}`), `${field}=${JSON.stringify(bad)}`);
+      }
+    }
+  });
+
+  test("ruleFor는 일치 규칙의 확장 필드를 반환하고, authorityFor는 3개 키만 유지한다", () => {
+    const c = validateContract(withChange((raw) => {
+      raw.authority_rules = [
+        {
+          pattern: "docs/plan/**",
+          document_type: "plan",
+          authority_rank: 50,
+          role: "intent",
+          guide: "docs/plan/doc_gen_guide.md",
+          required_frontmatter: ["title", "related_plan"],
+          required_headings: ["배경", "결정"],
+        },
+      ];
+    }));
+    const rule = ruleFor(c, "docs/plan/plan_26100101_설계.md");
+    assert.ok(rule !== null);
+    assert.equal(rule.guide, "docs/plan/doc_gen_guide.md");
+    assert.deepEqual(rule.required_frontmatter, ["title", "related_plan"]);
+    assert.deepEqual(rule.required_headings, ["배경", "결정"]);
+    assert.equal(ruleFor(c, "docs/other/x.md"), null);
+
+    const auth = authorityFor(c, "docs/plan/plan_26100101_설계.md");
+    assert.deepEqual(Object.keys(auth).sort(), ["authority_rank", "document_type", "role"]);
+    assert.deepEqual(auth, { document_type: "plan", authority_rank: 50, role: "intent" });
+  });
+});
+
+describe("RRF·temporal 선택 검색 설정(하위 호환 및 범위 검증)", () => {
+  test("신규 선택 키가 없어도 기존 계약은 그대로 통과하고, 유효한 값은 보존된다", () => {
+    const plain = validateContract(valid());
+    assert.equal(plain.search.rrf_enabled, undefined);
+    assert.equal(plain.search.rrf_k, undefined);
+
+    const ext = validateContract(withChange((c) => {
+      c.search.rrf_enabled = false;
+      c.search.rrf_k = 40;
+      c.search.rrf_weights = { bm25: 1.0, graph: 0.5, temporal: 0 };
+      c.search.rrf_arm_cap = 0;
+      c.search.graph_seed_k = 5;
+      c.search.temporal_half_life_days = 14.5;
+    }));
+    assert.equal(ext.search.rrf_enabled, false);
+    assert.equal(ext.search.rrf_k, 40);
+    assert.deepEqual(ext.search.rrf_weights, { bm25: 1.0, graph: 0.5, temporal: 0 });
+    assert.equal(ext.search.rrf_arm_cap, 0);
+    assert.equal(ext.search.graph_seed_k, 5);
+    assert.equal(ext.search.temporal_half_life_days, 14.5);
+  });
+
+  test("신규 선택 키에 잘못된 타입·범위가 오면 거부한다", () => {
+    const bad: [string, (c: Record<string, any>) => void][] = [
+      ["search.rrf_enabled", (c) => { c.search.rrf_enabled = "yes"; }],
+      ["search.rrf_k", (c) => { c.search.rrf_k = 0; }],
+      ["search.rrf_k", (c) => { c.search.rrf_k = 1.5; }],
+      ["search.rrf_weights", (c) => { c.search.rrf_weights = []; }],
+      ["search.rrf_weights.graph", (c) => { c.search.rrf_weights = { bm25: 1, graph: -0.1, temporal: 0.2 }; }],
+      ["search.rrf_weights.temporal", (c) => { c.search.rrf_weights = { bm25: 1, graph: 0.4 }; }],
+      ["search.rrf_arm_cap", (c) => { c.search.rrf_arm_cap = -1; }],
+      ["search.graph_seed_k", (c) => { c.search.graph_seed_k = 0; }],
+      ["search.temporal_half_life_days", (c) => { c.search.temporal_half_life_days = 0; }],
+    ];
+    for (const [label, mutate] of bad) {
+      assert.throws(() => validateContract(withChange(mutate)), new RegExp(label), label);
+    }
+  });
 });

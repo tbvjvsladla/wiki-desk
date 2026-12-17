@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { initWiki, syncWiki, queryWiki, readRef, treeOf, checkWiki, statusWiki, removeWiki } from "../src/commands.ts";
+import { initWiki, syncWiki, queryWiki, readRef, treeOf, checkWiki, statusWiki, guideWiki, removeWiki } from "../src/commands.ts";
 
 const CONTRACT = path.join(import.meta.dirname, "fixtures", "contract", "valid.json");
 const CLI = path.join(import.meta.dirname, "..", "src", "cli.ts");
@@ -87,6 +87,7 @@ describe("init", () => {
     assert.match(read("__llm-wiki/.gitignore"), /^\.cache\/$/m);
     assert.ok(exists("__llm-wiki/receipt.json"), "receipt는 추적 대상(캐시 밖)");
     assert.ok(exists("__llm-wiki/index.md") && exists("__llm-wiki/log.md"));
+    assert.match(read("__llm-wiki/index.md"), /^okf_version: "0\.3"$/m);
   });
   test("--apply는 기본 glossary.json(auto_extract 켬)을 만들고 receipt에 소유를 기록한다", () => {
     init();
@@ -292,6 +293,31 @@ describe("sync", () => {
       assert.match(read("__llm-wiki/index.md"), /사용자 추가 섹션/);
       removeWiki(root, { apply: true });
       assert.match(read("__llm-wiki/index.md"), /사용자 추가 섹션/);
+    });
+    test("루트 index.md에 번들 메타(title·description·license·x-*)만 추가하면 메타를 보존하며 본문을 갱신하고 remove 뒤에도 유지한다", () => {
+      synced();
+      const withMeta = read("__llm-wiki/index.md").replace(
+        /^---\n/,
+        "---\ntitle: 내 위키\ndescription: 프로젝트 포인터 위키\nlicense: MIT\nx-team: core\n",
+      );
+      put("__llm-wiki/index.md", withMeta);
+      put("docs/plan/plan_26100107_신규.md", "# 신규\n");
+      const r = syncWiki(root, { apply: true, now: LATER });
+      assert.deepEqual(r.protected, []);
+      const after = read("__llm-wiki/index.md");
+      assert.match(after, /^title: 내 위키$/m);
+      assert.match(after, /^license: MIT$/m);
+      assert.match(after, /^x-team: core$/m);
+      assert.match(after, /plan_26100107_신규\.md/);
+      assert.equal(syncWiki(root, { apply: true, now: LATER }).writes.length, 0);
+      removeWiki(root, { apply: true });
+      assert.ok(exists("__llm-wiki/index.md"));
+      put("docs/plan/plan_26100108_추가.md", "# 추가\n");
+      const r2 = syncWiki(root, { apply: true, now: LATER });
+      assert.deepEqual(r2.protected, []);
+      const after2 = read("__llm-wiki/index.md");
+      assert.match(after2, /^title: 내 위키$/m);
+      assert.match(after2, /plan_26100108_추가\.md/);
     });
     test("receipt가 없으면 sync 적용을 거부한다(소유 근거 없음)", () => {
       synced();
@@ -610,6 +636,14 @@ describe("check·status", () => {
     put("__llm-wiki/cards/docs/mine.md", "---\ntype: note\n---\n# 내 메모\n");
     assert.ok(checkWiki(root).issues.some((i) => i.code === "card.unrecognized"));
   });
+  test("stale_after 만료 카드는 checkWiki가 okf.stale_after_expired로 보고한다", () => {
+    synced();
+    put(card(PLAN_REL), read(card(PLAN_REL)).replace(/^---\n/, "---\nstale_after: 2026-10-15\n"));
+    assert.deepEqual(checkWiki(root, { now: "2026-10-14T23:59:59Z" }).issues, []);
+    const expired = checkWiki(root, { now: "2026-10-15T00:00:00Z" });
+    assert.equal(expired.ok, false);
+    assert.ok(expired.issues.some((i) => i.code === "okf.stale_after_expired" && i.path === card(PLAN_REL)));
+  });
   test("status는 카드·원문 수를 요약한다", () => {
     synced();
     const s = statusWiki(root);
@@ -736,5 +770,330 @@ describe("cli", () => {
     for (const args of [["nope"], ["toString"], ["constructor"], ["sync", "--relocate", "a"], ["query", "--terms", "x1", "--limit", "0"], ["query", "--terms", "x1", "--limit", "abc"]]) {
       assert.notEqual(runRaw(...args).status, 0, args.join(" "));
     }
+  });
+});
+
+describe("icm-contract 구조 검사 및 guide 명령", () => {
+  const GUIDE_REL = "docs/plan/doc_gen_guide.md";
+  const setupContract = (mutate: (c: Record<string, any>) => void): void => {
+    const c = JSON.parse(fs.readFileSync(CONTRACT, "utf8"));
+    c.excluded_roots = [...(c.excluded_roots ?? []), GUIDE_REL];
+    mutate(c);
+    const alt = path.join(root, "icm-contract.json");
+    fs.writeFileSync(alt, JSON.stringify(c));
+    initWiki(root, alt, { apply: true, now: NOW });
+  };
+
+  test("sync: required_frontmatter(별칭 매칭·누락·공백)와 required_headings(코드 펜스 # 무시)를 needs_review로 표면화하고 원문 불변", () => {
+    put(GUIDE_REL, "# 계획 작성 가이드\n");
+    // PLAN은 별칭 `plan`(=related_plan)과 `title`, 헤딩 `배경`·`결정`을 모두 충족
+    // 누락 문서는 공백 `owner`와 코드 펜스 안의 `## 결정`만 있어 둘 다 누락으로 잡혀야 한다
+    const BAD_PLAN = "docs/plan/plan_26100109_누락.md";
+    put(BAD_PLAN, [
+      "---",
+      "title: 누락 테스트",
+      "owner: \"   \"",
+      "---",
+      "# 누락 테스트",
+      "",
+      "## 배경",
+      "```md",
+      "## 결정",
+      "```",
+      "",
+    ].join("\n"));
+
+    setupContract((c) => {
+      c.authority_rules = [
+        {
+          pattern: "docs/plan/**",
+          document_type: "plan",
+          authority_rank: 50,
+          role: "intent",
+          guide: GUIDE_REL,
+          required_frontmatter: ["title", "related_plan", "owner"],
+          required_headings: ["배경", "결정"],
+        },
+        { pattern: "docs/devlog/**", document_type: "devlog", authority_rank: 60, role: "result-evidence" },
+      ];
+    });
+    // PLAN에도 owner를 추가해 완전 충족 케이스로 만든다
+    put(PLAN_REL, PLAN.replace("created: 2026-10-01", "created: 2026-10-01\nowner: ash"));
+    const beforeDocs = snapshot("docs");
+
+    const r = syncWiki(root, { apply: true, now: NOW });
+    assert.deepEqual(snapshot("docs"), beforeDocs);
+    assert.ok(!r.needs_review.includes(PLAN_REL), "별칭 포함 필수 frontmatter·헤딩 충족 문서는 needs_review 아님");
+    assert.ok(r.needs_review.includes(BAD_PLAN));
+
+    const badCard = read(card(BAD_PLAN));
+    assert.match(badCard, /^needs_review: true$/m);
+    assert.match(badCard, /필수 frontmatter 누락: related_plan, owner/);
+    assert.match(badCard, /필수 헤딩 누락: 결정/);
+  });
+
+  test("check: structure.missing_frontmatter·missing_headings·guide_missing(미존재·심링크) 검출 및 exit 1, 충족 시 ok: true", () => {
+    put(GUIDE_REL, "# 가이드\n");
+    put(PLAN_REL, PLAN.replace("created: 2026-10-01", "created: 2026-10-01\nowner: ash"));
+    setupContract((c) => {
+      c.authority_rules = [
+        {
+          pattern: "docs/plan/**",
+          document_type: "plan",
+          authority_rank: 50,
+          role: "intent",
+          guide: GUIDE_REL,
+          required_frontmatter: ["title", "related_plan", "owner"],
+          required_headings: ["배경", "결정"],
+        },
+        { pattern: "docs/devlog/**", document_type: "devlog", authority_rank: 60, role: "result-evidence" },
+      ];
+    });
+    syncWiki(root, { apply: true, now: NOW });
+    const okRes = checkWiki(root);
+    assert.equal(okRes.ok, true);
+    assert.deepEqual(okRes.issues, []);
+
+    // 1) 가이드 미존재 + 원문 필수 항목 누락 → structure.* 이슈 3종 및 CLI exit 1
+    fs.rmSync(path.join(root, GUIDE_REL));
+    put("docs/plan/plan_26100110_미달.md", "---\ntitle: 미달\n---\n# 미달\n");
+    syncWiki(root, { apply: true, now: LATER });
+    const failRes = checkWiki(root);
+    assert.equal(failRes.ok, false);
+    const codes = failRes.issues.map((i) => `${i.code}:${i.path}`);
+    assert.ok(codes.includes(`structure.guide_missing:${GUIDE_REL}`));
+    assert.ok(codes.includes("structure.missing_frontmatter:docs/plan/plan_26100110_미달.md"));
+    assert.ok(codes.includes("structure.missing_headings:docs/plan/plan_26100110_미달.md"));
+    const cliFail = spawnSync(process.execPath, [CLI, "check", "--root", root], { encoding: "utf8" });
+    assert.equal(cliFail.status, 1);
+    assert.equal(JSON.parse(cliFail.stdout).ok, false);
+
+    // 2) source_roots 밖 가이드가 심링크여도 structure.guide_missing으로 거부
+    const symGuide = "guides/plan_guide.md";
+    put("guides/real_guide.md", "# 진짜\n");
+    fs.symlinkSync(path.join(root, "guides/real_guide.md"), path.join(root, symGuide));
+    const cSym = JSON.parse(read("__llm-wiki/contract.json"));
+    cSym.authority_rules[0].guide = symGuide;
+    put("__llm-wiki/contract.json", JSON.stringify(cSym));
+    const symRes = checkWiki(root);
+    assert.ok(symRes.issues.some((i) => i.code === "structure.guide_missing" && i.path === symGuide && i.detail.includes("심볼릭링크")));
+  });
+
+  test("guide: 전체 조회·특정 문서유형 조회·없는 유형 오류·CLI 실행 및 쓰기 0(읽기 전용)", () => {
+    put(GUIDE_REL, "# 계획 가이드\n");
+    setupContract((c) => {
+      c.authority_rules = [
+        {
+          pattern: "docs/plan/**",
+          document_type: "plan",
+          authority_rank: 50,
+          role: "intent",
+          guide: GUIDE_REL,
+          required_frontmatter: ["title", "related_plan"],
+          required_headings: ["배경", "결정"],
+        },
+        {
+          pattern: "docs/devlog/**",
+          document_type: "devlog",
+          authority_rank: 60,
+          role: "result-evidence",
+          guide: "docs/devlog/missing_guide.md",
+        },
+      ];
+    });
+    const docsBefore = snapshot("docs");
+    const wikiBefore = snapshot("__llm-wiki");
+
+    const all = guideWiki(root);
+    assert.equal(all.rules.length, 2);
+    assert.equal(all.rules[0]!.document_type, "plan");
+    assert.equal(all.rules[0]!.guide, GUIDE_REL);
+    assert.equal(all.rules[0]!.guide_exists, true);
+    assert.deepEqual(all.rules[0]!.required_frontmatter, ["title", "related_plan"]);
+    assert.deepEqual(all.rules[0]!.required_headings, ["배경", "결정"]);
+    assert.equal(all.rules[1]!.guide_exists, false);
+
+    const one = guideWiki(root, "plan");
+    assert.equal(one.rules.length, 1);
+    assert.equal(one.rules[0]!.document_type, "plan");
+
+    assert.throws(() => guideWiki(root, "unknown_type"), /unknown_type.*plan.*devlog/);
+
+    const cliAll = JSON.parse(execFileSync(process.execPath, [CLI, "guide", "--root", root], { encoding: "utf8" }));
+    assert.equal(cliAll.rules.length, 2);
+    const cliPlan = JSON.parse(execFileSync(process.execPath, [CLI, "guide", "plan", "--root", root], { encoding: "utf8" }));
+    assert.equal(cliPlan.rules.length, 1);
+    assert.equal(cliPlan.rules[0].guide, GUIDE_REL);
+    assert.notEqual(spawnSync(process.execPath, [CLI, "guide", "nope", "--root", root], { encoding: "utf8" }).status, 0);
+
+    // 쓰기 0 (원문·위키 모두 불변)
+    assert.deepEqual(snapshot("docs"), docsBefore);
+    assert.deepEqual(snapshot("__llm-wiki"), wikiBefore);
+  });
+});
+
+describe("hindsight 무서버 검색 강화(RRF·필터·deprecated·시간)", () => {
+  const withSearchContract = (mutate: (c: Record<string, any>) => void): void => {
+    const c = JSON.parse(fs.readFileSync(CONTRACT, "utf8"));
+    mutate(c);
+    const alt = path.join(root, "hindsight-contract.json");
+    fs.writeFileSync(alt, JSON.stringify(c));
+    fs.rmSync(path.join(root, "__llm-wiki"), { recursive: true, force: true });
+    initWiki(root, alt, { apply: true, now: NOW });
+    syncWiki(root, { apply: true, now: NOW });
+  };
+
+  test("--type(단수·복수·쉼표)·--role·--status 필터가 동작하고 색인 캐시를 재사용한다", () => {
+    const reqRel = "docs/request/request_26100105_필터요청.md";
+    const stablePlan = "docs/plan/plan_26100106_안정계획.md";
+    const draftDevlog = "docs/devlog/devlog_26100107_초안기록.md";
+    put(reqRel, "---\ntitle: 필터요청\nstatus: stable\n---\n# 필터요청\n공통키워드 alpha_tok\n");
+    put(stablePlan, "---\ntitle: 안정계획\nstatus: stable\n---\n# 안정계획\n공통키워드 alpha_tok\n");
+    put(draftDevlog, "---\ntitle: 초안기록\nstatus: draft\n---\n# 초안기록\n공통키워드 alpha_tok\n");
+    synced();
+
+    const first = queryWiki(root, ["alpha_tok"]);
+    assert.equal(first.results.length, 3);
+
+    const onlyPlan = queryWiki(root, ["alpha_tok"], undefined, { types: ["plan"] });
+    assert.deepEqual(onlyPlan.results.map((r) => r.path), [stablePlan]);
+    assert.equal(onlyPlan.index_rebuilt, 0, "필터 질의는 전체 색인 캐시를 재사용한다");
+
+    const multiTypes = queryWiki(root, ["alpha_tok"], undefined, { types: ["plan, devlog"] });
+    assert.deepEqual(multiTypes.results.map((r) => r.path).sort(), [draftDevlog, stablePlan].sort());
+
+    const byRole = queryWiki(root, ["alpha_tok"], undefined, { roles: ["result-evidence"] });
+    assert.deepEqual(byRole.results.map((r) => r.path), [draftDevlog]);
+
+    const byStatus = queryWiki(root, ["alpha_tok"], undefined, { statuses: ["draft"] });
+    assert.deepEqual(byStatus.results.map((r) => r.path), [draftDevlog]);
+
+    const cliOut = JSON.parse(execFileSync(
+      process.execPath,
+      [CLI, "query", "--root", root, "--terms", "alpha_tok", "--type", "plan", "--type", "request", "--status", "stable"],
+      { encoding: "utf8" },
+    ));
+    assert.deepEqual(cliOut.results.map((r: { path: string }) => r.path).sort(), [stablePlan, reqRel].sort());
+  });
+
+  test("deprecated 문서는 기본 제외되고 deprecated_excluded(superseded_by 포함)로 안내되며 --include-deprecated·--status deprecated로 포함된다", () => {
+    const depRel = "docs/plan/plan_26100110_구설계.md";
+    const curRel = "docs/plan/plan_26100112_신설계.md";
+    put(depRel, "---\ntitle: 구설계\nstatus: deprecated\nsuperseded_by: docs/plan/plan_26100112_신설계.md\n---\n# 구설계\n`legacy_token` 과 `shared_cfg` 설명\n");
+    put(curRel, "---\ntitle: 신설계\nstatus: stable\n---\n# 신설계\n`shared_cfg` 최신 설명\n");
+    synced();
+
+    const def = queryWiki(root, ["legacy_token"]);
+    assert.deepEqual(def.results, []);
+    assert.deepEqual(def.deprecated_excluded, [{ path: depRel, superseded_by: curRel }]);
+
+    // related에서도 기본 deprecated 제외
+    const curOnly = queryWiki(root, ["shared_cfg"]);
+    assert.deepEqual(curOnly.results.map((r) => r.path), [curRel]);
+    assert.equal(curOnly.related.some((r) => r.path === depRel), false);
+
+    // --include-deprecated (RRF 1-hop으로 후속 신설계 문서도 함께 확장될 수 있으므로 1위 결과를 검증)
+    const inc = queryWiki(root, ["legacy_token"], undefined, { includeDeprecated: true });
+    assert.ok(inc.results.length >= 1);
+    assert.equal(inc.results[0]!.path, depRel);
+    assert.equal(inc.results[0]!.status, "deprecated");
+    assert.equal(inc.results[0]!.superseded_by, curRel);
+    assert.equal("deprecated_excluded" in inc, false);
+
+    // --status deprecated
+    const byStat = queryWiki(root, ["legacy_token"], undefined, { statuses: ["deprecated"] });
+    assert.equal(byStat.results.length, 1);
+    assert.equal(byStat.results[0]!.path, depRel);
+
+    // CLI --include-deprecated
+    const cliInc = JSON.parse(execFileSync(
+      process.execPath,
+      [CLI, "query", "--root", root, "--terms", "legacy_token", "--include-deprecated"],
+      { encoding: "utf8" },
+    ));
+    assert.equal(cliInc.results[0].status, "deprecated");
+    assert.equal(cliInc.results[0].superseded_by, curRel);
+  });
+
+  test("--since·--until 기간 필터는 경계를 포함하고, since > until을 거부하며, 타임스탬프 없는 문서를 제외한다", () => {
+    const oct1 = "docs/plan/plan_26100100_초기.md";
+    const oct5 = "docs/plan/plan_26100500_중간.md";
+    const oct10 = "docs/plan/plan_26101000_후기.md";
+    const undated = "docs/notes/undated.md";
+    put(oct1, "---\ntitle: 초기\ncreated: 2026-10-01\n---\n# 초기\n시간필터대상\n");
+    put(oct5, "---\ntitle: 중간\ncreated: 2026-10-05\n---\n# 중간\n시간필터대상\n");
+    put(oct10, "---\ntitle: 후기\nupdated: 2026-10-10T12:00:00Z\n---\n# 후기\n시간필터대상\n");
+    put(undated, "# 날짜없음\n시간필터대상\n");
+    synced();
+
+    const windowed = queryWiki(root, ["시간필터대상"], undefined, { since: "2026-10-01", until: "2026-10-05" });
+    assert.deepEqual(windowed.results.map((r) => r.path).sort(), [oct1, oct5].sort());
+
+    const after = queryWiki(root, ["시간필터대상"], undefined, { since: "2026-10-10" });
+    assert.deepEqual(after.results.map((r) => r.path), [oct10]);
+
+    assert.throws(() => queryWiki(root, ["시간필터대상"], undefined, { since: "2026-10-10", until: "2026-10-01" }), /--since/);
+    assert.throws(() => queryWiki(root, ["시간필터대상"], undefined, { since: "2026-02-30" }), /유효하지 않은/);
+  });
+
+  test("RRF 1-hop 확장으로 task_id·related_plan 연결 문서가 포함되고, rrf_enabled: false면 BM25 단독으로 회귀한다", () => {
+    const seedPlan = "docs/plan/plan_26100101_코어설계.md";
+    const linkedTask = "docs/devlog/devlog_26100102_태스크연결.md";
+    const linkedRef = "docs/devlog/devlog_26100103_참조연결.md";
+    put(seedPlan, "---\ntitle: 코어설계\ntask_id: task-777\n---\n# 코어설계\n고유토큰 quantum_cache_v9 적용\n");
+    put(linkedTask, "---\ntitle: 태스크연결\ntask_id: task-777\n---\n# 태스크연결\n직접 일치 단어가 없는 후속 실행 기록\n");
+    put(linkedRef, "---\ntitle: 참조연결\nrelated_plan: plan_26100101\n---\n# 참조연결\n직접 일치 단어가 없는 참조 문서\n");
+    synced();
+
+    const rrfOn = queryWiki(root, ["quantum_cache_v9"]);
+    const onPaths = rrfOn.results.map((r) => r.path);
+    assert.equal(onPaths[0], seedPlan);
+    assert.ok(onPaths.includes(linkedTask), "task_id 1-hop 이웃이 RRF 결과에 포함된다");
+    assert.ok(onPaths.includes(linkedRef), "related_plan 1-hop 이웃이 RRF 결과에 포함된다");
+
+    withSearchContract((c) => { c.search.rrf_enabled = false; });
+    const rrfOff = queryWiki(root, ["quantum_cache_v9"]);
+    assert.deepEqual(rrfOff.results.map((r) => r.path), [seedPlan]);
+  });
+
+  test("sync 전(카드 없음)에도 원문 frontmatter 폴백으로 status·deprecated 필터가 동작한다", () => {
+    const depRel = "docs/plan/plan_26100120_미동기화구문서.md";
+    put(depRel, "---\ntitle: 미동기화구문서\nstatus: deprecated\nsuperseded_by: docs/plan/new.md\n---\n# 미동기화\nunsynced_tok\n");
+    init();
+    const res = queryWiki(root, ["unsynced_tok"]);
+    assert.deepEqual(res.results, []);
+    assert.deepEqual(res.deprecated_excluded, [{ path: depRel, superseded_by: "docs/plan/new.md" }]);
+  });
+
+  test("카드 최상위(card.extra)에 status: deprecated·superseded_by를 추가하면 원문 status보다 우선해 제외·조회된다", () => {
+    const depRel = "docs/plan/plan_26100121_카드폐기.md";
+    const curRel = "docs/plan/plan_26100122_후속문서.md";
+    put(depRel, "---\ntitle: 카드폐기\nstatus: stable\n---\n# 카드폐기\n`card_extra_dep_tok` 설명\n");
+    put(curRel, "---\ntitle: 후속문서\nstatus: stable\n---\n# 후속문서\n최신 대체 설명\n");
+    synced();
+
+    const cardRelPath = card(depRel);
+    const updatedCard = read(cardRelPath).replace(
+      /\n---\n/,
+      `\nstatus: deprecated\nsuperseded_by: ${curRel}\n---\n`,
+    );
+    put(cardRelPath, updatedCard);
+
+    const def = queryWiki(root, ["card_extra_dep_tok"]);
+    assert.deepEqual(def.results, []);
+    assert.deepEqual(def.deprecated_excluded, [{ path: depRel, superseded_by: curRel }]);
+
+    const byStat = queryWiki(root, ["card_extra_dep_tok"], undefined, { statuses: ["deprecated"] });
+    assert.equal(byStat.results.length, 1);
+    assert.equal(byStat.results[0]!.path, depRel);
+    assert.equal(byStat.results[0]!.status, "deprecated");
+    assert.equal(byStat.results[0]!.superseded_by, curRel);
+
+    const inc = queryWiki(root, ["card_extra_dep_tok"], undefined, { includeDeprecated: true });
+    assert.ok(inc.results.length >= 1);
+    assert.equal(inc.results[0]!.path, depRel);
+    assert.equal(inc.results[0]!.status, "deprecated");
+    assert.equal(inc.results[0]!.superseded_by, curRel);
+    assert.equal("deprecated_excluded" in inc, false);
   });
 });

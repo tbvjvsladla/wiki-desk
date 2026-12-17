@@ -2,7 +2,7 @@
 
 > **에이전트가 기억에 기대어 답하지 않고, 프로젝트 원문의 위치와 근거 줄범위로 돌아가 읽게 하는 지식 사서 스킬입니다.**
 >
-> 패키지 버전 **3.4.0 (TypeScript)** · 브랜치 `wiki-desk_TS` · Node.js 24 · Claude Code·Codex·agy 프로젝트 스킬용 전체 폴더 패키지
+> 패키지 버전 **4.0.0 (TypeScript)** · 브랜치 `wiki-desk_TS` · Node.js 24 · Claude Code·Codex·agy 프로젝트 스킬용 전체 폴더 패키지
 
 ## 배포 수신자 고지 — 헌장 개정·폴더 신설을 제안하는 초기화가 들어 있습니다
 
@@ -34,10 +34,16 @@
 
 | 브랜치 | 구현 | 대상 | 상태 |
 |---|---|---|---|
-| `wiki-desk_TS` (이 브랜치) | TypeScript (Node.js 24, 런타임 의존성 0) | Claude Code·Codex·agy 프로젝트 스킬, 포인터 카드 + 결정론 검색 | 3.4.0 |
+| `wiki-desk_TS` (이 브랜치) | TypeScript (Node.js 24, 런타임 의존성 0) | Claude Code·Codex·agy 프로젝트 스킬, 포인터 카드(OKF 0.3) + RRF 결정론 검색 | 4.0.0 |
 | `wiki-desk_PY` | Python 표준 라이브러리 | TS와 같은 구조·기능·CLI·출력. 명령은 `python3 <skill-dir>/src/cli.py` | 3.4.0 |
 
 3.x는 Python 1.1.0을 TypeScript로 **재설계**한 판이고, PY 3.4.0은 이 TS 판을 같은 구조·기능으로 이식한 것입니다. Python 1.1.0과는 카드 형식·검색 알고리즘·소유권 기록 위치·계약 파일·위키 배치·명령이 달라 **1.1.0 설치본을 3.x 명령으로 관리할 수 없습니다.** 1.1.0에서 옮기려면 새로 설치하고 위키를 다시 만듭니다. PY 3.4.0의 세부는 `wiki-desk_PY` 브랜치의 README에 있습니다.
+
+### 4.0.0에서 바뀐 것 (3.4.0 설치본은 스킬 폴더만 교체, 기존 계약·카드 하위 호환)
+
+- **OKF 0.3 지원 (0.2 하위 호환)**: `assessTrust`/`trustTier`(`generated.at` 대비 `verified` 만료 판정 `verified_stale`), 라이프사이클(`status`: `draft`/`stable`/`deprecated` 및 `superseded_by`), 신선도(`stale_after` 만료 시 `check`가 `okf.stale_after_expired` 보고), RFC 3339·`YYYY-MM-DD` 타임스탬프 검증, 루트 `index.md` 번들 메타(`title`·`description`·`license`·`x-*`) 보존, `log.md` frontmatter 금지(`okf.log_frontmatter`).
+- **ICM 계약 구조 검사 및 `guide` 명령**: `authority_rules[]`에 선택 필드 `guide`·`required_frontmatter`·`required_headings`를 지원합니다. `sync`는 누락을 `needs_review`로 표면화하고, `check`는 `structure.guide_missing`·`structure.missing_frontmatter`·`structure.missing_headings`를 보고하며, `guide [문서유형]` 명령으로 역할별 작성 규칙을 읽기 전용 조회합니다.
+- **Hindsight 무서버 RRF·필터·시간 검색**: `query`에 BM25 + 1-hop 링크 확장(`task_id`·`relatedRefs`·참조·식별자) + 시간 근접도의 RRF(Reciprocal Rank Fusion) 융합을 추가했습니다(`search.rrf_*` 선택 설정, `rrf_enabled: false`로 BM25 단일 순위 전환 가능). `--type`·`--role`·`--status`·`--include-deprecated`·`--since`·`--until` 필터를 지원하며 `deprecated` 문서는 기본 제외하고 `deprecated_excluded`로 후속 문서를 안내합니다.
 
 ### 3.4.0에서 바뀐 것 (3.3.x 설치본은 스킬 폴더만 교체)
 
@@ -89,10 +95,10 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 - **위키(`__llm-wiki/`, 프로젝트 루트)**: 브랜치마다 따로 갖는 지식층입니다.
   - `contract.json` — 프로젝트와 합의한 계약. git 추적 여부는 초기화 ⑥ `git_policy`가 정합니다(추천안은 위키 전체 비추적).
   - `receipt.json` — wiki-desk가 만든 파일과 그 hash. 사람이 고친 카드를 덮어쓰지 않기 위한 소유권 기록입니다. 추적 여부는 `contract.json`과 같이 ⑥을 따릅니다.
-  - `cards/<원문 경로>.card.md` — 원문 1건당 OKF 0.2 카드 1장. frontmatter 값은 원문 것을 그대로 옮기고, `description`은 원문에 있으면 복사·없으면 null입니다.
+  - `cards/<원문 경로>.card.md` — 원문 1건당 OKF 0.3 카드 1장(0.2 하위 호환). frontmatter 값은 원문 것을 그대로 옮기고, `description`은 원문에 있으면 복사·없으면 null입니다.
   - `index.md`, `log.md` — OKF 예약 파일
   - `.cache/index.json` — 파생 검색 색인(추적 제외, 질의 때 바뀐 원문만 재색인)
-- **검색**: BM25(제목·헤딩·메타·본문 가중) + 마크다운 헤딩 트리. 한국어는 2글자 조각, 영문은 식별자 단위로 색인합니다. 임베딩·LLM 호출이 없어 같은 질의는 같은 결과를 냅니다.
+- **검색**: RRF(BM25 + 1-hop 링크 확장 + 시간 근접도) + 마크다운 헤딩 트리. 한국어는 2글자 조각, 영문은 식별자 단위로 색인합니다. 임베딩·LLM 호출이 없어 같은 질의는 같은 결과를 냅니다.
 
 경로·hash가 맞는다는 사실은 **원문 내용을 사람이 검토·승인했다는 뜻이 아닙니다.** 검색 점수와 권위 순위는 읽는 순서일 뿐 정답 판정이 아닙니다.
 
@@ -105,7 +111,7 @@ wiki-desk는 그 확인을 돕는 **사서**입니다. 원문을 복사하거나
 | 질의 결과 | 일치 후보·경로·coverage | 후보 + 헤딩 경로가 붙은 근거 span |
 | 계약·소유권 위치 | 스킬 안 `project/` (receipt 추적 제외) | 위키 안 `contract.json`·`receipt.json` (추적 여부는 초기화 ⑥, 추천안은 비추적) |
 | 사람 수정 보호 | receipt sticky 보호 | 카드별 `protected`, 사람 확인(`verified`) 카드는 `reverify` |
-| 범위 | 설치기·adopt·rebuild·1.0 이관·format | init(`--answers`·`--contract`)·sync·query·read·tree·check·status·remove (1.0 이관·format 없음) |
+| 범위 | 설치기·adopt·rebuild·1.0 이관·format | init(`--answers`·`--contract`)·sync·query·guide·read·tree·check·status·remove (1.0 이관·format 없음) |
 
 ## 사용자와 에이전트의 대화로 보는 사용법
 

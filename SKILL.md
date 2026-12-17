@@ -1,18 +1,18 @@
 ---
 name: wiki-desk
-description: "Use when querying or indexing this project's own documents. 위키 조회, 근거 문서 찾아줘, 이전에 뭐 했는지, 결정·승인·결과 원문 위치 확인, 문서 입고(작업 기록 발행 시), wiki-desk 초기화·프로젝트 준비(추천안 질문 → 응답 파일 → init --answers)에 사용한다. Searches a branch-local OKF 0.2 pointer library (__llm-wiki) and returns evidence spans as path:start-end."
+description: "Use when querying or indexing this project's own documents. 위키 조회, 근거 문서·가이드 찾아줘, 이전에 뭐 했는지, 결정·승인·결과 원문 위치 확인, 문서 입고(작업 기록 발행 시), wiki-desk 초기화·프로젝트 준비(추천안 질문 → 응답 파일 → init --answers)에 사용한다. Searches a branch-local OKF 0.3 pointer library (__llm-wiki) and returns evidence spans as path:start-end."
 license: MIT
 metadata:
-  version: "3.4.0"
+  version: "4.0.0"
   runtime: "Node.js 24+ (runs .ts directly, zero runtime dependencies). Tests: node --test."
   lineage: "TypeScript redesign of wiki-desk 1.1.0 (Python)"
-  knowledge-format: "OKF 0.2"
+  knowledge-format: "OKF 0.3"
 ---
 
-# wiki-desk — 프로젝트 지식 사서 (TS)
+# wiki-desk — 프로젝트 지식 사서 (TS, v4.0.0 / OKF 0.3)
 
 ## 역할
-이 프로젝트 루트 안 문서(계약의 `source_roots`)의 **위치·근거 구간**을 빠르게 찾아 주는 결정론 검색 도구다. `__llm-wiki/`는 원문을 담지 않는 **포인터 카드(OKF 0.2) 모음**이고, 원문은 절대 수정하지 않는다. 검색 결과는 후보일 뿐이며, 판단 전에 원문 구간을 직접 읽는다.
+이 프로젝트 루트 안 문서(계약의 `source_roots`)의 **위치·근거 구간**을 빠르게 찾아 주는 결정론 검색 도구다. `__llm-wiki/`는 원문을 담지 않는 **포인터 카드(OKF 0.3, 0.2 하위 호환) 모음**이고, 원문은 절대 수정하지 않는다. 검색 결과는 후보일 뿐이며, 판단 전에 원문 구간을 직접 읽는다.
 
 - 이 프로젝트 문서만 다룬다. 루트 밖 문서·다른 에이전트의 위키는 입고하지 않는다.
 - 카드는 원문 frontmatter 값을 **그대로 옮긴 메타**와 원문 경로만 가진다. 요약을 생성하지 않는다.
@@ -31,16 +31,18 @@ metadata:
 
 명령은 한 줄에 하나씩 그대로 실행한다(셸 변수·`cd … &&`로 묶지 않는다 — 호스트의 명령 허용 규칙에 걸릴 수 있다). 프로젝트 루트가 아닌 곳에서 실행하거나 호스트별 권한·설치·인식 확인이 필요하면 [호스트별 안내](references/hosts.md).
 ```bash
-node <skill-dir>/src/cli.ts query --terms "멀티턴 기본값" --terms "multi-turn default" --with-text --limit 5   # 변형 여러 개 = OR, 상위 5개 구간 원문 포함
+node <skill-dir>/src/cli.ts query --terms "멀티턴 기본값" --terms "multi-turn default" --with-text --limit 5   # RRF(BM25+링크+시간) OR 질의, 상위 5개 구간 원문 포함
+node <skill-dir>/src/cli.ts query --terms "설계" --type plan --since 2026-12-01 --with-text --limit 5         # 유형·역할·상태·기간 필터(--type/--role/--status/--include-deprecated/--since/--until)
+node <skill-dir>/src/cli.ts guide [문서유형]                     # 계약의 역할별 가이드·필수 frontmatter·필수 헤딩 조회(읽기 전용)
 node <skill-dir>/src/cli.ts tree <원문 경로>.md                 # 헤딩 트리(줄범위) — 구조 조회
 node <skill-dir>/src/cli.ts read <원문 경로>.md:41-58       # 근거 구간 원문 읽기
 node <skill-dir>/src/cli.ts status    # 원문·카드·보존 카드 수, 색인 캐시 유무 (stale·누락은 check)
-node <skill-dir>/src/cli.ts check     # OKF 0.2 MUST·카드 누락/고아/stale 검사
+node <skill-dir>/src/cli.ts check     # OKF 0.3 MUST·카드 누락/고아/stale·계약 구조(structure.*) 검사
 node <skill-dir>/src/cli.ts sync      # 입고 계획만 출력(쓰기 0)
 node <skill-dir>/src/cli.ts sync --apply   # 계획 적용(카드 생성·갱신)
 ```
-출력은 JSON(stdout). 명시 검증 오류는 한국어 메시지, 그 밖의 시스템 오류는 Node 원문 메시지로 exit≠0. `check`는 문제가 있으면 JSON을 낸 뒤 exit 1.
-`query`는 색인 가능한 토큰이 하나도 없으면(1글자 영숫자·기호만) 거부하고, 출력에 `query_tokens`·`unmatched_tokens`·`stale`·`missing_cards`·`invalid_cards`를 함께 준다. `--limit`로 계약의 `result_limit`보다 많이 받을 수 있다.
+출력은 JSON(stdout). 명시 검증 오류는 한국어 메시지, 그 밖의 시스템 오류는 Node 원문 메시지로 exit≠0. `check`는 OKF 0.3(`okf.log_frontmatter`, `okf.stale_after_expired` 등)·카드 정합성·계약 구조(`structure.guide_missing`, `structure.missing_frontmatter`, `structure.missing_headings`) 문제가 있으면 JSON을 낸 뒤 exit 1.
+`query`는 BM25 + 1-hop 링크 확장 + 시간 근접도의 **RRF(Reciprocal Rank Fusion)** 다중 신호 융합으로 후보를 정렬한다(`search.rrf_enabled: false`로 BM25 단일 순위 전환 가능). 필터 옵션(`--type`, `--role`, `--status`, `--include-deprecated`, `--since`, `--until`)을 지원하며, `status: deprecated` 문서는 기본 제외되고 `superseded_by`와 함께 `deprecated_excluded`로 보고한다. 색인 가능한 토큰이 하나도 없으면(1글자 영숫자·기호만) 거부하고, 출력에 `query_tokens`·`unmatched_tokens`·`stale`·`missing_cards`·`invalid_cards`를 함께 준다. `--limit`로 계약의 `result_limit`보다 많이 받을 수 있다.
 `--with-text`를 주면 각 `spans[]`에 그 구간 원문 `text`가 붙는다(구간 길이는 계약의 `span_max_lines`, 개수는 `spans_per_result`·`result_limit`로 제한). 위키의 `glossary.json`(init이 기본 생성)으로 같은 개념의 다른 표기를 자동 확장하고 붙인 표기를 `expanded_terms`로 보고한다(형식은 [OKF 읽기와 카드 형식](references/okf.md)).
 더 읽을 곳 안내: 결과마다 `lines_total`(문서 총 줄 수)·`match_lines`(구간 밖에서 질의어가 나온 줄의 ref `path:N-N` — 그대로 `read`·인용), 구간마다 `section`(소속 절의 제목·시작·끝 줄). 응답 최상위 `related[]`는 상위 결과와 이어진 다른 문서다 — `reason`이 `later_same_identifier`(결과 구간의 식별자를 다룬 **더 늦은 날짜** 문서, `shared`에 공유 식별자)·`refers_to`·`referred_by`(명시 참조)·`same_cycle`(같은 사이클 ID). `related`는 순위와 무관한 안내 칸이다.
 
